@@ -147,11 +147,15 @@ class Group extends Model
 
     public function avatarUrl(): ?string
     {
-        return $this->avatar_path ? Storage::disk('public')->url($this->avatar_path) : null;
+        $path = UserProfile::normalizePublicPath($this->avatar_path);
+
+        return $path ? Storage::disk('public')->url($path) : null;
     }
 
     public function coverUrl(): ?string
     {
-        return $this->cover_path ? Storage::disk('public')->url($this->cover_path) : null;
+        $path = UserProfile::normalizePublicPath($this->cover_path);
+
+        return $path ? Storage::disk('public')->url($path) : null;
     }
 }

@@ -56,12 +56,21 @@
             <ul class="thread-row-list">
                 @foreach ($suggestedUsers as $suggestedUser)
                     <li class="thread-row">
-                        <div class="thread-row-main">
-                            <a href="{{ route('profiles.show', $suggestedUser) }}" class="thread-row-title">{{ $suggestedUser->name }}</a>
-                            <span class="adda-feed-handle">{{ '@'.$suggestedUser->username }}</span>
-                            @if ($suggestedUser->bio)
-                                <p class="adda-search-excerpt">{{ \Illuminate\Support\Str::limit($suggestedUser->bio, 120) }}</p>
-                            @endif
+                        <div class="thread-row-main" style="display: flex; align-items: flex-start; gap: 0.75rem;">
+                            <a href="{{ route('profiles.show', $suggestedUser) }}" class="adda-avatar-sm" style="flex-shrink: 0;">
+                                @if ($suggestedUser->avatarUrl())
+                                    <img src="{{ $suggestedUser->avatarUrl() }}" alt="{{ $suggestedUser->name }}">
+                                @else
+                                    {{ strtoupper(substr($suggestedUser->name, 0, 1)) }}
+                                @endif
+                            </a>
+                            <div style="min-width: 0;">
+                                <a href="{{ route('profiles.show', $suggestedUser) }}" class="thread-row-title">{{ $suggestedUser->name }}</a>
+                                <span class="adda-feed-handle">{{ '@'.$suggestedUser->username }}</span>
+                                @if ($suggestedUser->bio)
+                                    <p class="adda-search-excerpt">{{ \Illuminate\Support\Str::limit($suggestedUser->bio, 120) }}</p>
+                                @endif
+                            </div>
                         </div>
                         @auth
                             <form method="POST" action="{{ route('follows.toggle', $suggestedUser) }}">

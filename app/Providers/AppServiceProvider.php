@@ -65,6 +65,7 @@ class AppServiceProvider extends ServiceProvider
 
         View::composer('components.layouts.app', function ($view): void {
             $user = auth()->user();
+            $user?->loadMissing('profile');
             $themeCookie = request()->cookie('adda_theme');
             $activeTheme = $user?->preferences?->theme
                 ?? (in_array($themeCookie, ['dark', 'light', 'system'], true) ? $themeCookie : 'dark');

@@ -66,13 +66,13 @@ class ThreadController extends Controller
             ->orderBy('id');
 
         $openingPost = $thread->openingPost()
-            ->with(['author', 'media', 'comments' => $commentLoader])
+            ->with(['author.profile', 'media', 'comments' => $commentLoader])
             ->when($viewerId, fn ($q) => $q->with(['votes' => fn ($v) => $v->where('user_id', $viewerId)]))
             ->first();
 
         $replies = $thread->replies()
             ->when(! $canSeeHidden, fn ($q) => $q->where('is_hidden', false))
-            ->with(['author', 'media', 'comments' => $commentLoader])
+            ->with(['author.profile', 'media', 'comments' => $commentLoader])
             ->when($viewerId, fn ($q) => $q->with(['votes' => fn ($v) => $v->where('user_id', $viewerId)]))
             ->orderBy('created_at')
             ->orderBy('id')

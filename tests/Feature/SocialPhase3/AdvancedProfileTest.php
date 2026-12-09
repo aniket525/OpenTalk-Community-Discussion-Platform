@@ -6,6 +6,7 @@ use App\Models\Category;
 use App\Models\Post;
 use App\Models\Thread;
 use App\Models\User;
+use App\Services\ThreadService;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 
@@ -148,4 +149,112 @@ test('profile privacy settings enforce followers-only profile and likes visibili
         ->get(route('profiles.show', ['user' => $owner, 'tab' => 'likes']))
         ->assertOk()
         ->assertSee('Liked secret post body.');
+});
+
+test('avatar and cover URLs use root-relative storage paths across profile, sidebar, posts, discussions, and suggested members', function () {
+    Storage::fake('public');
+
+    $user = User::factory()->create(['username' => 'img_everywhere']);
+    $viewer = User::factory()->create(['username' => 'img_viewer']);
+    $pngBytes = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', true);
+
+    $this->actingAs($user)
+        ->put(route('profiles.update', $user), [
+            'name' => 'Everywhere Avatar',
+            'username' => 'img_everywhere',
+            'avatar' => UploadedFile::fake()->createWithContent('avatar.png', $pngBytes),
+            'cover' => UploadedFile::fake()->createWithContent('cover.png', $pngBytes),
+        ])
+        ->assertRedirect(route('profiles.show', 'img_everywhere'));
+
+    $user->refresh();
+    $avatarUrl = $user->avatarUrl();
+    $coverUrl = $user->coverUrl();
+
+    expect($avatarUrl)->toStartWith('/storage/avatars/')
+        ->and($coverUrl)->toStartWith('/storage/covers/');
+
+    // Sidebar avatar + profile page + edit preview
+    $this->actingAs($user)->get(route('profiles.show', $user))->assertOk()->assertSee($avatarUrl, false)->assertSee($coverUrl, false);
+    $this->actingAs($user)->get(route('profiles.edit', $user))->assertOk()->assertSee($avatarUrl, false)->assertSee($coverUrl, false);
+
+    // Posts & Discussions render author avatar
+    $category = Category::factory()->create(['is_active' => true]);
+    $thread = app(ThreadService::class)->createThread($user, $category, [
+        'title' => 'Discussion with author avatar',
+        'body' => 'Thread opening body for avatar check.',
+    ]);
+    $this->actingAs($viewer)->get(route('threads.show', $thread))->assertOk()->assertSee($avatarUrl, false);
+    $this->actingAs($viewer)->get(route('explore.index'))->assertOk()->assertSee($avatarUrl, false);
+});
+
+test('failed profile image update preserves existing stored avatar and cleans up only after successful replacement', function () {
+    Storage::fake('public');
+    $user = User::factory()->create(['username' => 'atomic_img_user']);
+    $pngBytes = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', true);
+
+    $this->actingAs($user)
+        ->put(route('profiles.update', $user), [
+            'name' => 'Atomic User',
+            'username' => 'atomic_img_user',
+            'avatar' => UploadedFile::fake()->createWithContent('orig-avatar.png', $pngBytes),
+            'cover' => UploadedFile::fake()->createWithContent('orig-cover.png', $pngBytes),
+        ])
+        ->assertRedirect();
+
+    $origAvatar = $user->fresh()->profile->avatar_path;
+    $origCover = $user->fresh()->profile->cover_path;
+
+    // Upload a valid new avatar alongside a forged cover image
+    $forgedCover = UploadedFile::fake()->createWithContent('bad-cover.jpg', '<?php echo "evil"; ?>');
+    $this->actingAs($user)
+        ->put(route('profiles.update', $user), [
+            'name' => 'Atomic User',
+            'username' => 'atomic_img_user',
+            'avatar' => UploadedFile::fake()->createWithContent('new-avatar.png', $pngBytes),
+            'cover' => $forgedCover,
+        ])
+        ->assertSessionHasErrors('cover');
+
+    expect($user->fresh()->profile->avatar_path)->toBe($origAvatar)
+        ->and($user->fresh()->profile->cover_path)->toBe($origCover);
+    Storage::disk('public')->assertExists($origAvatar);
+    Storage::disk('public')->assertExists($origCover);
+
+    // Replace both validly -> old files deleted and new files present
+    $this->actingAs($user)
+        ->put(route('profiles.update', $user), [
+            'name' => 'Atomic User',
+            'username' => 'atomic_img_user',
+            'avatar' => UploadedFile::fake()->createWithContent('replaced-avatar.png', $pngBytes),
+            'cover' => UploadedFile::fake()->createWithContent('replaced-cover.png', $pngBytes),
+        ])
+        ->assertRedirect();
+
+    $newAvatar = $user->fresh()->profile->avatar_path;
+    $newCover = $user->fresh()->profile->cover_path;
+
+    expect($newAvatar)->not->toBe($origAvatar)
+        ->and($newCover)->not->toBe($origCover);
+    Storage::disk('public')->assertMissing($origAvatar);
+    Storage::disk('public')->assertMissing($origCover);
+    Storage::disk('public')->assertExists($newAvatar);
+    Storage::disk('public')->assertExists($newCover);
+});
+
+test('repair-media-paths command normalizes malformed path prefixes safely', function () {
+    $user = User::factory()->create(['username' => 'repair_path_user']);
+    $profile = $user->profile()->create([
+        'avatar_path' => '/storage/avatars\\sample.png',
+        'cover_path' => 'public/covers/banner.png',
+    ]);
+
+    expect($user->fresh()->avatarUrl())->toBe('/storage/avatars/sample.png')
+        ->and($user->fresh()->coverUrl())->toBe('/storage/covers/banner.png');
+
+    $this->artisan('adda:repair-media-paths')->assertSuccessful();
+
+    $profile->refresh();
+    expect($profile->avatar_path)->toBe('avatars/sample.png')
+        ->and($profile->cover_path)->toBe('covers/banner.png');
 });

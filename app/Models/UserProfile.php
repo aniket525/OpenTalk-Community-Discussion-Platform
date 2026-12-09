@@ -31,13 +31,34 @@ class UserProfile extends Model
         return $this->belongsTo(User::class);
     }
 
+    public static function normalizePublicPath(?string $path): ?string
+    {
+        if ($path === null) {
+            return null;
+        }
+
+        $normalized = ltrim(str_replace('\\', '/', trim($path)), '/');
+        if (str_starts_with($normalized, 'public/')) {
+            $normalized = substr($normalized, 7);
+        }
+        if (str_starts_with($normalized, 'storage/')) {
+            $normalized = substr($normalized, 8);
+        }
+
+        return $normalized !== '' ? $normalized : null;
+    }
+
     public function avatarUrl(): ?string
     {
-        return $this->avatar_path ? Storage::disk('public')->url($this->avatar_path) : null;
+        $path = self::normalizePublicPath($this->avatar_path);
+
+        return $path ? Storage::disk('public')->url($path) : null;
     }
 
     public function coverUrl(): ?string
     {
-        return $this->cover_path ? Storage::disk('public')->url($this->cover_path) : null;
+        $path = self::normalizePublicPath($this->cover_path);
+
+        return $path ? Storage::disk('public')->url($path) : null;
     }
 }

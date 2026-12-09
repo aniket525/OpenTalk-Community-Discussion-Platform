@@ -295,9 +295,18 @@
                             <ul class="adda-rail-list">
                                 @foreach ($suggestedUsers as $suggestedUser)
                                     <li class="adda-rail-user-row">
-                                        <a href="{{ route('profiles.show', $suggestedUser) }}" class="adda-rail-item">
-                                            <strong>{{ $suggestedUser->name }}</strong>
-                                            <span>{{ '@'.$suggestedUser->username }}</span>
+                                        <a href="{{ route('profiles.show', $suggestedUser) }}" class="adda-rail-item" style="flex-direction: row; align-items: center; gap: 0.6rem;">
+                                            <span class="adda-avatar-xs">
+                                                @if ($suggestedUser->avatarUrl())
+                                                    <img src="{{ $suggestedUser->avatarUrl() }}" alt="{{ $suggestedUser->name }}">
+                                                @else
+                                                    {{ strtoupper(substr($suggestedUser->name, 0, 1)) }}
+                                                @endif
+                                            </span>
+                                            <span style="display: flex; flex-direction: column; min-width: 0;">
+                                                <strong>{{ $suggestedUser->name }}</strong>
+                                                <span>{{ '@'.$suggestedUser->username }}</span>
+                                            </span>
                                         </a>
                                     </li>
                                 @endforeach

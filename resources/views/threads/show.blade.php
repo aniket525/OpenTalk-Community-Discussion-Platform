@@ -107,6 +107,13 @@
                 <header class="adda-post-head">
                     <div class="adda-meta-row">
                         @if ($openingPost->author)
+                            <a href="{{ route('profiles.show', $openingPost->author) }}" class="adda-avatar-xs">
+                                @if ($openingPost->author->avatarUrl())
+                                    <img src="{{ $openingPost->author->avatarUrl() }}" alt="{{ $openingPost->author->name }}">
+                                @else
+                                    {{ strtoupper(substr($openingPost->author->name, 0, 1)) }}
+                                @endif
+                            </a>
                             <a href="{{ route('profiles.show', $openingPost->author) }}" class="adda-link">
                                 <strong>{{ $openingPost->author->name }}</strong>
                             </a>
@@ -232,6 +239,13 @@
                         <header class="adda-post-head">
                             <div class="adda-meta-row">
                                 @if ($post->author)
+                                    <a href="{{ route('profiles.show', $post->author) }}" class="adda-avatar-xs">
+                                        @if ($post->author->avatarUrl())
+                                            <img src="{{ $post->author->avatarUrl() }}" alt="{{ $post->author->name }}">
+                                        @else
+                                            {{ strtoupper(substr($post->author->name, 0, 1)) }}
+                                        @endif
+                                    </a>
                                     <a href="{{ route('profiles.show', $post->author) }}" class="adda-link">
                                         <strong>{{ $post->author->name }}</strong>
                                     </a>
