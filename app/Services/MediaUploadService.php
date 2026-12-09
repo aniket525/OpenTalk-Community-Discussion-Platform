@@ -57,6 +57,7 @@ class MediaUploadService
      *
      * @param  list<UploadedFile>  $files
      * @param  list<int|string>  $removeMediaIds
+     * @return list<string> Newly stored media paths for outer-transaction rollback cleanup
      *
      * @throws ValidationException
      */
@@ -65,7 +66,7 @@ class MediaUploadService
         array $files,
         array $removeMediaIds = [],
         string $field = 'media'
-    ): void {
+    ): array {
         $files = array_values(array_filter($files, fn ($item) => $item instanceof UploadedFile));
         $removeIds = array_values(array_unique(array_map('intval', $removeMediaIds)));
 
@@ -115,17 +116,8 @@ class MediaUploadService
             ]);
         }
 
-        // Delete removed attachments strictly belonging to this post
-        if (! empty($removeIds)) {
-            $toDelete = $post->media->whereIn('id', $removeIds);
-            foreach ($toDelete as $item) {
-                $this->deletePostMediaFile($item);
-                $item->delete();
-            }
-        }
-
-        if (empty($validatedFiles)) {
-            return;
+        if (empty($validatedFiles) && empty($removeIds)) {
+            return [];
         }
 
         $disk = (string) config('adda.media.disk', 'local');
@@ -160,6 +152,28 @@ class MediaUploadService
                 }
             }
             throw $e;
+        }
+
+        // Delete removed attachments strictly belonging to this post only after new uploads succeed
+        if (! empty($removeIds)) {
+            $toDelete = $post->media->whereIn('id', $removeIds);
+            foreach ($toDelete as $item) {
+                $item->delete();
+                $this->deletePostMediaFile($item);
+            }
+        }
+
+        return $storedRollbackPaths;
+    }
+
+    /**
+     * @param  list<string>  $paths
+     */
+    public function deleteMediaPaths(array $paths, ?string $disk = null): void
+    {
+        $targetDisk = $disk ?: (string) config('adda.media.disk', 'local');
+        foreach (array_unique($paths) as $path) {
+            $this->deletePath($path, $targetDisk);
         }
     }
 

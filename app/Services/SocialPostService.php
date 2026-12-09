@@ -9,6 +9,7 @@ use App\Models\Hashtag;
 use App\Models\Post;
 use App\Models\User;
 use App\Notifications\SocialInteractionNotification;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -31,128 +32,146 @@ class SocialPostService
             throw ValidationException::withMessages(['body' => 'Your account is not permitted to publish posts right now.']);
         }
 
-        return DB::transaction(function () use ($author, $data, $files): Post {
-            $communityId = ! empty($data['community_id']) ? (int) $data['community_id'] : null;
-            $groupId = ! empty($data['group_id']) ? (int) $data['group_id'] : null;
-            $parentId = ! empty($data['parent_id']) ? (int) $data['parent_id'] : null;
-            $quotedPostId = ! empty($data['quoted_post_id']) ? (int) $data['quoted_post_id'] : null;
+        $storedMediaPaths = [];
 
-            $visibility = in_array($data['visibility'] ?? 'public', ['public', 'followers', 'community', 'group'], true)
-                ? (string) ($data['visibility'] ?? 'public')
-                : 'public';
+        try {
+            return DB::transaction(function () use ($author, $data, $files, &$storedMediaPaths): Post {
+                $communityId = ! empty($data['community_id']) ? (int) $data['community_id'] : null;
+                $groupId = ! empty($data['group_id']) ? (int) $data['group_id'] : null;
+                $parentId = ! empty($data['parent_id']) ? (int) $data['parent_id'] : null;
+                $quotedPostId = ! empty($data['quoted_post_id']) ? (int) $data['quoted_post_id'] : null;
 
-            $parentPost = null;
-            if ($parentId !== null) {
-                $parentPost = Post::query()
-                    ->with(['thread.category', 'group', 'community', 'author.privacySettings'])
-                    ->where('is_hidden', false)
-                    ->find($parentId);
+                $visibility = in_array($data['visibility'] ?? 'public', ['public', 'followers', 'community', 'group'], true)
+                    ? (string) ($data['visibility'] ?? 'public')
+                    : 'public';
 
-                if (
-                    ! $parentPost
-                    || $parentPost->trashed()
-                    || $parentPost->thread_id !== null
-                    || ! $this->canViewPost($author, $parentPost)
-                ) {
-                    throw ValidationException::withMessages(['parent_id' => 'Parent post is unavailable.']);
+                $parentPost = null;
+                if ($parentId !== null) {
+                    $parentPost = Post::query()
+                        ->with(['thread.category', 'group', 'community', 'author.privacySettings'])
+                        ->where('is_hidden', false)
+                        ->find($parentId);
+
+                    if (
+                        ! $parentPost
+                        || $parentPost->trashed()
+                        || $parentPost->thread_id !== null
+                        || ! $this->canViewPost($author, $parentPost)
+                    ) {
+                        throw ValidationException::withMessages(['parent_id' => 'Parent post is unavailable.']);
+                    }
+
+                    if ($groupId !== null && (int) $parentPost->group_id !== $groupId) {
+                        throw ValidationException::withMessages(['group_id' => 'Reply group does not match the parent post.']);
+                    }
+
+                    if ($communityId !== null && (int) $parentPost->community_id !== $communityId) {
+                        throw ValidationException::withMessages(['community_id' => 'Reply community does not match the parent post.']);
+                    }
+
+                    $communityId ??= $parentPost->community_id;
+                    $groupId ??= $parentPost->group_id;
+
+                    if ($parentPost->visibility === 'followers' && $groupId === null) {
+                        $visibility = 'followers';
+                    }
                 }
 
-                if ($groupId !== null && (int) $parentPost->group_id !== $groupId) {
-                    throw ValidationException::withMessages(['group_id' => 'Reply group does not match the parent post.']);
+                if ($communityId !== null) {
+                    $community = Community::query()->where('is_active', true)->find($communityId);
+                    if (! $community) {
+                        throw ValidationException::withMessages(['community_id' => 'Selected community is unavailable.']);
+                    }
+                    if ($groupId === null && $visibility !== 'followers') {
+                        $visibility = 'community';
+                    }
+                } elseif ($visibility === 'community') {
+                    throw ValidationException::withMessages(['community_id' => 'A community post must target an active community.']);
                 }
 
-                if ($communityId !== null && (int) $parentPost->community_id !== $communityId) {
-                    throw ValidationException::withMessages(['community_id' => 'Reply community does not match the parent post.']);
+                if ($groupId !== null) {
+                    $group = Group::query()->find($groupId);
+                    if (! $group || $group->is_archived || ! $author->can('post', $group)) {
+                        throw ValidationException::withMessages(['group_id' => 'You cannot post in this group right now.']);
+                    }
+                    $visibility = 'group';
+                } elseif ($visibility === 'group') {
+                    throw ValidationException::withMessages(['group_id' => 'A group post must target a valid group.']);
                 }
 
-                $communityId ??= $parentPost->community_id;
-                $groupId ??= $parentPost->group_id;
+                if ($quotedPostId !== null) {
+                    $quoted = Post::query()
+                        ->with(['thread.category', 'group', 'community', 'author.privacySettings'])
+                        ->where('is_hidden', false)
+                        ->find($quotedPostId);
 
-                if ($parentPost->visibility === 'followers' && $groupId === null) {
-                    $visibility = 'followers';
+                    if (
+                        ! $quoted
+                        || $quoted->trashed()
+                        || $quoted->visibility === 'group'
+                        || $quoted->group_id !== null
+                        || ! $this->canViewPost($author, $quoted)
+                    ) {
+                        throw ValidationException::withMessages(['quoted_post_id' => 'Quoted post cannot be referenced.']);
+                    }
                 }
-            }
 
-            if ($communityId !== null) {
-                $community = Community::query()->where('is_active', true)->find($communityId);
-                if (! $community) {
-                    throw ValidationException::withMessages(['community_id' => 'Selected community is unavailable.']);
+                $post = Post::create([
+                    'user_id' => $author->id,
+                    'parent_id' => $parentId,
+                    'quoted_post_id' => $quotedPostId,
+                    'community_id' => $communityId,
+                    'group_id' => $groupId,
+                    'body' => trim($data['body']),
+                    'is_opening' => false,
+                    'visibility' => $visibility,
+                ]);
+
+                $storedMediaPaths = $this->media->attachMedia($post, $files, [], 'media');
+
+                $this->hashtags->syncPostHashtags($post, $post->body);
+
+                if ($parentPost !== null) {
+                    $lockedParent = Post::query()->whereKey($parentPost->id)->lockForUpdate()->first();
+                    if ($lockedParent) {
+                        $this->syncCommentsCount($lockedParent);
+                    }
+
+                    if ($parentPost->author && $this->canViewPost($parentPost->author, $post)) {
+                        $this->notifyUnique(
+                            $parentPost->author,
+                            $author,
+                            'reply',
+                            "{$author->name} replied to your post",
+                            Str::limit($post->body, 140),
+                            route('social.posts.show', $parentPost),
+                            ['post_id' => $parentPost->id, 'reply_id' => $post->id]
+                        );
+                    }
                 }
-                if ($groupId === null && $visibility !== 'followers') {
-                    $visibility = 'community';
+
+                if ($communityId !== null && $parentPost === null) {
+                    $lockedCommunity = Community::query()->whereKey($communityId)->lockForUpdate()->first();
+                    if ($lockedCommunity) {
+                        $this->syncCommunityPostsCount($lockedCommunity);
+                    }
                 }
-            } elseif ($visibility === 'community') {
-                throw ValidationException::withMessages(['community_id' => 'A community post must target an active community.']);
-            }
-
-            if ($groupId !== null) {
-                $group = Group::query()->find($groupId);
-                if (! $group || $group->is_archived || ! $author->can('post', $group)) {
-                    throw ValidationException::withMessages(['group_id' => 'You cannot post in this group right now.']);
+                if ($groupId !== null && $parentPost === null) {
+                    $lockedGroup = Group::query()->whereKey($groupId)->lockForUpdate()->first();
+                    if ($lockedGroup) {
+                        $this->syncGroupPostsCount($lockedGroup);
+                    }
                 }
-                $visibility = 'group';
-            } elseif ($visibility === 'group') {
-                throw ValidationException::withMessages(['group_id' => 'A group post must target a valid group.']);
-            }
 
-            if ($quotedPostId !== null) {
-                $quoted = Post::query()
-                    ->with(['thread.category', 'group', 'community', 'author.privacySettings'])
-                    ->where('is_hidden', false)
-                    ->find($quotedPostId);
+                $this->notifyMentionedUsers($post, $author);
 
-                if (
-                    ! $quoted
-                    || $quoted->trashed()
-                    || $quoted->visibility === 'group'
-                    || $quoted->group_id !== null
-                    || ! $this->canViewPost($author, $quoted)
-                ) {
-                    throw ValidationException::withMessages(['quoted_post_id' => 'Quoted post cannot be referenced.']);
-                }
-            }
+                return $post->load(['author.profile', 'hashtags', 'media', 'community', 'group']);
+            });
+        } catch (\Throwable $e) {
+            $this->media->deleteMediaPaths($storedMediaPaths);
 
-            $post = Post::create([
-                'user_id' => $author->id,
-                'parent_id' => $parentId,
-                'quoted_post_id' => $quotedPostId,
-                'community_id' => $communityId,
-                'group_id' => $groupId,
-                'body' => trim($data['body']),
-                'is_opening' => false,
-                'visibility' => $visibility,
-            ]);
-
-            $this->media->attachMedia($post, $files, [], 'media');
-
-            $this->hashtags->syncPostHashtags($post, $post->body);
-
-            if ($parentPost !== null) {
-                $parentPost->increment('comments_count');
-                if ($parentPost->author && $this->canViewPost($parentPost->author, $post)) {
-                    $this->notifyUnique(
-                        $parentPost->author,
-                        $author,
-                        'reply',
-                        "{$author->name} replied to your post",
-                        Str::limit($post->body, 140),
-                        route('social.posts.show', $parentPost),
-                        ['post_id' => $parentPost->id, 'reply_id' => $post->id]
-                    );
-                }
-            }
-
-            if ($communityId !== null && $parentPost === null) {
-                Community::query()->whereKey($communityId)->increment('posts_count');
-            }
-            if ($groupId !== null && $parentPost === null) {
-                Group::query()->whereKey($groupId)->increment('posts_count');
-            }
-
-            $this->notifyMentionedUsers($post, $author);
-
-            return $post->load(['author.profile', 'hashtags', 'media', 'community', 'group']);
-        });
+            throw $e;
+        }
     }
 
     /**
@@ -161,32 +180,69 @@ class SocialPostService
      */
     public function updatePost(Post $post, string $body, array $files = [], array $removeMediaIds = []): Post
     {
-        return DB::transaction(function () use ($post, $body, $files, $removeMediaIds): Post {
-            $post->update([
-                'body' => trim($body),
-                'edited_at' => now(),
-            ]);
+        $storedMediaPaths = [];
 
-            if (! empty($files) || ! empty($removeMediaIds)) {
-                $this->media->attachMedia($post, $files, $removeMediaIds, 'media');
-            }
+        try {
+            return DB::transaction(function () use ($post, $body, $files, $removeMediaIds, &$storedMediaPaths): Post {
+                $post->update([
+                    'body' => trim($body),
+                    'edited_at' => now(),
+                ]);
 
-            $this->hashtags->syncPostHashtags($post, $post->body);
+                if (! empty($files) || ! empty($removeMediaIds)) {
+                    $storedMediaPaths = $this->media->attachMedia($post, $files, $removeMediaIds, 'media');
+                }
 
-            return $post->fresh(['hashtags', 'media']);
-        });
+                $this->hashtags->syncPostHashtags($post, $post->body);
+
+                return $post->fresh(['hashtags', 'media']);
+            });
+        } catch (\Throwable $e) {
+            $this->media->deleteMediaPaths($storedMediaPaths);
+
+            throw $e;
+        }
     }
 
     public function deletePost(Post $post): void
     {
         DB::transaction(function () use ($post): void {
-            if ($post->parent_id !== null) {
-                Post::query()->whereKey($post->parent_id)->where('comments_count', '>', 0)->decrement('comments_count');
+            $lockedPost = Post::query()->whereKey($post->id)->lockForUpdate()->first();
+            if (! $lockedPost || $lockedPost->trashed()) {
+                return;
             }
 
-            $hashtagIds = $post->hashtags()->pluck('hashtags.id')->all();
-            $post->delete();
+            $parentId = $lockedPost->parent_id;
+            $communityId = $lockedPost->community_id;
+            $groupId = $lockedPost->group_id;
+            $hashtagIds = $lockedPost->hashtags()->pluck('hashtags.id')->all();
+
+            $lockedPost->delete();
+
+            if ($parentId !== null) {
+                $lockedParent = Post::query()->whereKey($parentId)->lockForUpdate()->first();
+                if ($lockedParent) {
+                    $this->syncCommentsCount($lockedParent);
+                }
+            }
+
+            if ($communityId !== null && $parentId === null) {
+                $lockedCommunity = Community::query()->whereKey($communityId)->lockForUpdate()->first();
+                if ($lockedCommunity) {
+                    $this->syncCommunityPostsCount($lockedCommunity);
+                }
+            }
+
+            if ($groupId !== null && $parentId === null) {
+                $lockedGroup = Group::query()->whereKey($groupId)->lockForUpdate()->first();
+                if ($lockedGroup) {
+                    $this->syncGroupPostsCount($lockedGroup);
+                }
+            }
+
+            sort($hashtagIds);
             foreach ($hashtagIds as $tagId) {
+                Hashtag::query()->whereKey($tagId)->lockForUpdate()->first();
                 $count = DB::table('post_hashtags')
                     ->join('posts', 'posts.id', '=', 'post_hashtags.post_id')
                     ->where('post_hashtags.hashtag_id', $tagId)
@@ -198,35 +254,84 @@ class SocialPostService
         });
     }
 
+    public function syncCommentsCount(Post $post): int
+    {
+        $count = Post::query()
+            ->where('parent_id', $post->id)
+            ->where('is_hidden', false)
+            ->count();
+
+        $post->forceFill(['comments_count' => $count])->save();
+
+        return $count;
+    }
+
+    public function syncCommunityPostsCount(Community $community): int
+    {
+        $count = Post::query()
+            ->where('community_id', $community->id)
+            ->whereNull('parent_id')
+            ->where('is_hidden', false)
+            ->count();
+
+        $community->forceFill(['posts_count' => $count])->save();
+
+        return $count;
+    }
+
+    public function syncGroupPostsCount(Group $group): int
+    {
+        $count = Post::query()
+            ->where('group_id', $group->id)
+            ->whereNull('parent_id')
+            ->where('is_hidden', false)
+            ->count();
+
+        $group->forceFill(['posts_count' => $count])->save();
+
+        return $count;
+    }
+
     public function toggleLike(User $user, Post $post): bool
     {
         return DB::transaction(function () use ($user, $post): bool {
-            $exists = $user->likedPosts()->where('posts.id', $post->id)->exists();
+            $lockedPost = Post::query()->whereKey($post->id)->lockForUpdate()->firstOrFail();
+
+            $exists = DB::table('post_likes')
+                ->where('post_id', $lockedPost->id)
+                ->where('user_id', $user->id)
+                ->lockForUpdate()
+                ->exists();
 
             if ($exists) {
-                $user->likedPosts()->detach($post->id);
+                $user->likedPosts()->detach($lockedPost->id);
                 $liked = false;
             } else {
-                $user->likedPosts()->attach($post->id, ['created_at' => now()]);
+                try {
+                    $user->likedPosts()->attach($lockedPost->id, ['created_at' => now()]);
+                } catch (UniqueConstraintViolationException) {
+                    // Concurrent like already persisted.
+                }
                 $liked = true;
             }
 
-            $count = $post->likes()->count();
-            $post->forceFill(['likes_count' => $count])->save();
+            $count = $lockedPost->likes()->count();
+            $lockedPost->forceFill(['likes_count' => $count])->save();
+            $post->likes_count = $count;
 
             if ($liked) {
-                $url = $post->thread
-                    ? route('threads.show', $post->thread).'#post-'.$post->id
-                    : route('social.posts.show', $post);
+                $url = $lockedPost->thread
+                    ? route('threads.show', $lockedPost->thread).'#post-'.$lockedPost->id
+                    : route('social.posts.show', $lockedPost);
 
                 $this->notifyUnique(
-                    $post->author,
+                    $lockedPost->author,
                     $user,
                     'like',
                     "{$user->name} liked your post",
-                    Str::limit($post->body, 140),
+                    Str::limit($lockedPost->body, 140),
                     $url,
-                    ['post_id' => $post->id]
+                    ['post_id' => $lockedPost->id]
                 );
             }
 
@@ -237,32 +342,43 @@ class SocialPostService
     public function toggleRepost(User $user, Post $post): bool
     {
         return DB::transaction(function () use ($user, $post): bool {
-            $exists = $user->repostedPosts()->where('posts.id', $post->id)->exists();
+            $lockedPost = Post::query()->whereKey($post->id)->lockForUpdate()->firstOrFail();
+
+            $exists = DB::table('reposts')
+                ->where('post_id', $lockedPost->id)
+                ->where('user_id', $user->id)
+                ->lockForUpdate()
+                ->exists();
 
             if ($exists) {
-                $user->repostedPosts()->detach($post->id);
+                $user->repostedPosts()->detach($lockedPost->id);
                 $reposted = false;
             } else {
-                $user->repostedPosts()->attach($post->id, ['created_at' => now()]);
+                try {
+                    $user->repostedPosts()->attach($lockedPost->id, ['created_at' => now()]);
+                } catch (UniqueConstraintViolationException) {
+                    // Concurrent repost already persisted.
+                }
                 $reposted = true;
             }
 
-            $count = $post->reposts()->count();
-            $post->forceFill(['reposts_count' => $count])->save();
+            $count = $lockedPost->reposts()->count();
+            $lockedPost->forceFill(['reposts_count' => $count])->save();
+            $post->reposts_count = $count;
 
             if ($reposted) {
-                $url = $post->thread
-                    ? route('threads.show', $post->thread).'#post-'.$post->id
-                    : route('social.posts.show', $post);
+                $url = $lockedPost->thread
+                    ? route('threads.show', $lockedPost->thread).'#post-'.$lockedPost->id
+                    : route('social.posts.show', $lockedPost);
 
                 $this->notifyUnique(
-                    $post->author,
+                    $lockedPost->author,
                     $user,
                     'repost',
                     "{$user->name} reposted your post",
-                    Str::limit($post->body, 140),
+                    Str::limit($lockedPost->body, 140),
                     $url,
-                    ['post_id' => $post->id]
+                    ['post_id' => $lockedPost->id]
                 );
             }
 
@@ -273,7 +389,11 @@ class SocialPostService
     public function toggleBookmark(User $user, Post $post): bool
     {
         return DB::transaction(function () use ($user, $post): bool {
-            $exists = $user->bookmarkedPosts()->where('posts.id', $post->id)->exists();
+            $exists = DB::table('bookmarks')
+                ->where('post_id', $post->id)
+                ->where('user_id', $user->id)
+                ->lockForUpdate()
+                ->exists();
 
             if ($exists) {
                 $user->bookmarkedPosts()->detach($post->id);
@@ -281,7 +401,11 @@ class SocialPostService
                 return false;
             }
 
-            $user->bookmarkedPosts()->attach($post->id, ['created_at' => now()]);
+            try {
+                $user->bookmarkedPosts()->attach($post->id, ['created_at' => now()]);
+            } catch (UniqueConstraintViolationException) {
+                // Concurrent bookmark already persisted.
+            }
 
             return true;
         });

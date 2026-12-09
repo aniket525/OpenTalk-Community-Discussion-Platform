@@ -11,6 +11,7 @@ use App\Models\Report;
 use App\Models\Thread;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 
@@ -74,30 +75,33 @@ class ReportService
 
     public function submitReport(User $reporter, Model $target, ?int $categoryId, string $reason, ?string $details = null): Report
     {
-        $alreadyOpen = Report::query()
-            ->where('reporter_id', $reporter->id)
-            ->where('reportable_type', $target->getMorphClass())
-            ->where('reportable_id', $target->getKey())
-            ->where('status', ReportStatus::Open)
-            ->exists();
+        return DB::transaction(function () use ($reporter, $target, $categoryId, $reason, $details): Report {
+            $alreadyOpen = Report::query()
+                ->where('reporter_id', $reporter->id)
+                ->where('reportable_type', $target->getMorphClass())
+                ->where('reportable_id', $target->getKey())
+                ->where('status', ReportStatus::Open)
+                ->lockForUpdate()
+                ->exists();
 
-        if ($alreadyOpen) {
-            throw ValidationException::withMessages([
-                'reason' => 'You already have a pending report for this content.',
+            if ($alreadyOpen) {
+                throw ValidationException::withMessages([
+                    'reason' => 'You already have a pending report for this content.',
+                ]);
+            }
+
+            $report = new Report([
+                'reporter_id' => $reporter->id,
+                'category_id' => $categoryId,
+                'reportable_type' => $target->getMorphClass(),
+                'reportable_id' => $target->getKey(),
+                'reason' => trim($reason),
+                'details' => $details !== null && trim($details) !== '' ? trim($details) : null,
             ]);
-        }
+            $report->status = ReportStatus::Open;
+            $report->save();
 
-        $report = new Report([
-            'reporter_id' => $reporter->id,
-            'category_id' => $categoryId,
-            'reportable_type' => $target->getMorphClass(),
-            'reportable_id' => $target->getKey(),
-            'reason' => trim($reason),
-            'details' => $details !== null && trim($details) !== '' ? trim($details) : null,
-        ]);
-        $report->status = ReportStatus::Open;
-        $report->save();
-
-        return $report;
+            return $report;
+        });
     }
 }

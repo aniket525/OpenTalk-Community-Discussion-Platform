@@ -23,8 +23,10 @@ class VoteService
         }
 
         return DB::transaction(function () use ($user, $post, $value): array {
+            $lockedPost = Post::query()->whereKey($post->id)->lockForUpdate()->firstOrFail();
+
             $existing = Vote::query()
-                ->where('post_id', $post->id)
+                ->where('post_id', $lockedPost->id)
                 ->where('user_id', $user->id)
                 ->lockForUpdate()
                 ->first();
@@ -42,14 +44,15 @@ class VoteService
             } else {
                 try {
                     Vote::create([
-                        'post_id' => $post->id,
+                        'post_id' => $lockedPost->id,
                         'user_id' => $user->id,
                         'value' => $value,
                     ]);
                 } catch (UniqueConstraintViolationException) {
                     $raced = Vote::query()
-                        ->where('post_id', $post->id)
+                        ->where('post_id', $lockedPost->id)
                         ->where('user_id', $user->id)
+                        ->lockForUpdate()
                         ->first();
 
                     if ($raced) {
@@ -59,10 +62,10 @@ class VoteService
                 }
             }
 
-            $score = (int) Vote::query()->where('post_id', $post->id)->sum('value');
+            $score = (int) Vote::query()->where('post_id', $lockedPost->id)->sum('value');
 
+            $lockedPost->forceFill(['score' => $score])->save();
             $post->score = $score;
-            $post->save();
 
             return [
                 'score' => $score,

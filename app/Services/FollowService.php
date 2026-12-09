@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\User;
 use App\Models\UserFollower;
 use App\Notifications\SocialInteractionNotification;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -30,9 +31,18 @@ class FollowService
         }
 
         return DB::transaction(function () use ($follower, $target): string {
+            $freshTarget = User::query()->with('privacySettings')->whereKey($target->id)->lockForUpdate()->firstOrFail();
+
+            if ($freshTarget->isDeactivated() || $freshTarget->hasBlockRelationshipWith($follower)) {
+                throw ValidationException::withMessages([
+                    'user' => 'Unable to follow this user.',
+                ]);
+            }
+
             $existing = UserFollower::query()
                 ->where('follower_id', $follower->id)
-                ->where('following_id', $target->id)
+                ->where('following_id', $freshTarget->id)
+                ->lockForUpdate()
                 ->first();
 
             if ($existing) {
@@ -41,18 +51,27 @@ class FollowService
                 return 'unfollowed';
             }
 
-            $requiresApproval = (bool) ($target->privacySettings?->is_private || $target->privacySettings?->require_follow_approval);
+            $requiresApproval = (bool) ($freshTarget->privacySettings?->is_private || $freshTarget->privacySettings?->require_follow_approval);
             $status = $requiresApproval ? 'pending' : 'accepted';
 
-            UserFollower::create([
-                'follower_id' => $follower->id,
-                'following_id' => $target->id,
-                'status' => $status,
-                'accepted_at' => $status === 'accepted' ? now() : null,
-            ]);
+            try {
+                UserFollower::create([
+                    'follower_id' => $follower->id,
+                    'following_id' => $freshTarget->id,
+                    'status' => $status,
+                    'accepted_at' => $status === 'accepted' ? now() : null,
+                ]);
+            } catch (UniqueConstraintViolationException) {
+                $raced = UserFollower::query()
+                    ->where('follower_id', $follower->id)
+                    ->where('following_id', $freshTarget->id)
+                    ->first();
+
+                return $raced?->status ?? $status;
+            }
 
             $eventType = $status === 'pending' ? 'follow_request' : 'follow';
-            $alreadyNotified = $target->notifications()
+            $alreadyNotified = $freshTarget->notifications()
                 ->where('type', SocialInteractionNotification::class)
                 ->where('data->type', $eventType)
                 ->where('data->actor_username', $follower->username)
@@ -60,7 +79,7 @@ class FollowService
                 ->exists();
 
             if (! $alreadyNotified) {
-                $target->notify(new SocialInteractionNotification(
+                $freshTarget->notify(new SocialInteractionNotification(
                     $eventType,
                     $follower->name,
                     $follower->username,
@@ -81,34 +100,51 @@ class FollowService
 
     public function approveRequest(User $owner, User $requester): void
     {
-        $record = UserFollower::query()
-            ->where('follower_id', $requester->id)
-            ->where('following_id', $owner->id)
-            ->where('status', 'pending')
-            ->firstOrFail();
+        DB::transaction(function () use ($owner, $requester): void {
+            if ($owner->hasBlockRelationshipWith($requester) || $requester->isDeactivated()) {
+                UserFollower::query()
+                    ->where('follower_id', $requester->id)
+                    ->where('following_id', $owner->id)
+                    ->delete();
 
-        $record->update([
-            'status' => 'accepted',
-            'accepted_at' => now(),
-        ]);
+                throw ValidationException::withMessages([
+                    'user' => 'Cannot approve follow request from this user.',
+                ]);
+            }
 
-        $requester->notify(new SocialInteractionNotification(
-            'follow',
-            $owner->name,
-            $owner->username,
-            "{$owner->name} approved your follow request",
-            '@'.$owner->username,
-            route('profiles.show', $owner),
-            ['following_id' => $owner->id]
-        ));
+            $record = UserFollower::query()
+                ->where('follower_id', $requester->id)
+                ->where('following_id', $owner->id)
+                ->where('status', 'pending')
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $record->update([
+                'status' => 'accepted',
+                'accepted_at' => now(),
+            ]);
+
+            $requester->notify(new SocialInteractionNotification(
+                'follow',
+                $owner->name,
+                $owner->username,
+                "{$owner->name} approved your follow request",
+                '@'.$owner->username,
+                route('profiles.show', $owner),
+                ['following_id' => $owner->id]
+            ));
+        });
     }
 
     public function rejectRequest(User $owner, User $requester): void
     {
-        UserFollower::query()
-            ->where('follower_id', $requester->id)
-            ->where('following_id', $owner->id)
-            ->where('status', 'pending')
-            ->delete();
+        DB::transaction(function () use ($owner, $requester): void {
+            UserFollower::query()
+                ->where('follower_id', $requester->id)
+                ->where('following_id', $owner->id)
+                ->where('status', 'pending')
+                ->lockForUpdate()
+                ->delete();
+        });
     }
 }

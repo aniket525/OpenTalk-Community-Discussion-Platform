@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Community;
 use App\Models\CommunityMember;
 use App\Models\User;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -19,27 +20,45 @@ class CommunityService
         }
 
         return DB::transaction(function () use ($user, $community): bool {
+            $lockedCommunity = Community::query()
+                ->whereKey($community->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if (! $lockedCommunity->is_active) {
+                throw ValidationException::withMessages([
+                    'community' => 'This community is currently inactive.',
+                ]);
+            }
+
             $existing = CommunityMember::query()
-                ->where('community_id', $community->id)
+                ->where('community_id', $lockedCommunity->id)
                 ->where('user_id', $user->id)
+                ->lockForUpdate()
                 ->first();
 
             if ($existing) {
                 $existing->delete();
                 $joined = false;
             } else {
-                CommunityMember::create([
-                    'community_id' => $community->id,
-                    'user_id' => $user->id,
-                    'role' => 'member',
-                    'joined_at' => now(),
-                ]);
+                try {
+                    CommunityMember::create([
+                        'community_id' => $lockedCommunity->id,
+                        'user_id' => $user->id,
+                        'role' => 'member',
+                        'joined_at' => now(),
+                    ]);
+                } catch (UniqueConstraintViolationException) {
+                    // Concurrent join request already inserted the membership row.
+                }
                 $joined = true;
             }
 
-            $community->forceFill([
-                'members_count' => $community->members()->count(),
+            $count = $lockedCommunity->members()->count();
+            $lockedCommunity->forceFill([
+                'members_count' => $count,
             ])->save();
+            $community->members_count = $count;
 
             return $joined;
         });

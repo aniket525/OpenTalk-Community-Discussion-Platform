@@ -22,34 +22,42 @@ class ThreadService
      */
     public function createThread(User $author, Category $category, array $data, array $files = []): Thread
     {
-        return DB::transaction(function () use ($author, $category, $data, $files): Thread {
-            $now = now();
+        $storedMediaPaths = [];
 
-            $thread = new Thread([
-                'category_id' => $category->id,
-                'user_id' => $author->id,
-                'title' => trim($data['title']),
-                'slug' => $this->generateUniqueSlug($data['title']),
-                'last_posted_at' => $now,
-            ]);
-            $thread->posts_count = 1;
-            $thread->save();
+        try {
+            return DB::transaction(function () use ($author, $category, $data, $files, &$storedMediaPaths): Thread {
+                $now = now();
 
-            $openingPost = Post::create([
-                'thread_id' => $thread->id,
-                'user_id' => $author->id,
-                'body' => trim($data['body']),
-                'is_opening' => true,
-            ]);
+                $thread = new Thread([
+                    'category_id' => $category->id,
+                    'user_id' => $author->id,
+                    'title' => trim($data['title']),
+                    'slug' => $this->generateUniqueSlug($data['title']),
+                    'last_posted_at' => $now,
+                ]);
+                $thread->posts_count = 1;
+                $thread->save();
 
-            $thread->attachOpeningPost($openingPost);
+                $openingPost = Post::create([
+                    'thread_id' => $thread->id,
+                    'user_id' => $author->id,
+                    'body' => trim($data['body']),
+                    'is_opening' => true,
+                ]);
 
-            if (! empty($files)) {
-                $this->media->attachMedia($openingPost, $files, [], 'media');
-            }
+                $thread->attachOpeningPost($openingPost);
 
-            return $thread->load(['category', 'author', 'openingPost.media']);
-        });
+                if (! empty($files)) {
+                    $storedMediaPaths = $this->media->attachMedia($openingPost, $files, [], 'media');
+                }
+
+                return $thread->load(['category', 'author', 'openingPost.media']);
+            });
+        } catch (\Throwable $e) {
+            $this->media->deleteMediaPaths($storedMediaPaths);
+
+            throw $e;
+        }
     }
 
     /**
@@ -61,33 +69,41 @@ class ThreadService
      */
     public function updateThread(Thread $thread, array $data, array $files = [], array $removeMediaIds = []): Thread
     {
-        return DB::transaction(function () use ($thread, $data, $files, $removeMediaIds): Thread {
-            $thread->title = trim($data['title']);
+        $storedMediaPaths = [];
 
-            if (isset($data['category_id'])) {
-                $thread->category_id = (int) $data['category_id'];
-            }
+        try {
+            return DB::transaction(function () use ($thread, $data, $files, $removeMediaIds, &$storedMediaPaths): Thread {
+                $thread->title = trim($data['title']);
 
-            $thread->save();
-
-            $openingPost = $thread->openingPost()->first();
-
-            if ($openingPost) {
-                $nextBody = trim($data['body']);
-                $hasMediaChanges = ! empty($files) || ! empty($removeMediaIds);
-                if ($openingPost->body !== $nextBody || $hasMediaChanges) {
-                    $openingPost->body = $nextBody;
-                    $openingPost->edited_at = now();
-                    $openingPost->save();
+                if (isset($data['category_id'])) {
+                    $thread->category_id = (int) $data['category_id'];
                 }
 
-                if ($hasMediaChanges) {
-                    $this->media->attachMedia($openingPost, $files, $removeMediaIds, 'media');
-                }
-            }
+                $thread->save();
 
-            return $thread->refresh()->load(['category', 'author', 'openingPost.media']);
-        });
+                $openingPost = $thread->openingPost()->first();
+
+                if ($openingPost) {
+                    $nextBody = trim($data['body']);
+                    $hasMediaChanges = ! empty($files) || ! empty($removeMediaIds);
+                    if ($openingPost->body !== $nextBody || $hasMediaChanges) {
+                        $openingPost->body = $nextBody;
+                        $openingPost->edited_at = now();
+                        $openingPost->save();
+                    }
+
+                    if ($hasMediaChanges) {
+                        $storedMediaPaths = $this->media->attachMedia($openingPost, $files, $removeMediaIds, 'media');
+                    }
+                }
+
+                return $thread->refresh()->load(['category', 'author', 'openingPost.media']);
+            });
+        } catch (\Throwable $e) {
+            $this->media->deleteMediaPaths($storedMediaPaths);
+
+            throw $e;
+        }
     }
 
     /**

@@ -16,6 +16,7 @@ use App\Models\Post;
 use App\Models\User;
 use App\Models\UserWarning;
 use App\Notifications\SocialInteractionNotification;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -155,22 +156,46 @@ class GroupService
         }
 
         return DB::transaction(function () use ($user, $group, $message): string {
-            if ($group->isPublic() && $group->join_policy === 'open') {
-                GroupMember::create([
-                    'group_id' => $group->id,
-                    'user_id' => $user->id,
-                    'role' => GroupRole::Member,
-                    'status' => 'active',
-                    'joined_at' => now(),
-                ]);
+            $lockedGroup = Group::query()->whereKey($group->id)->lockForUpdate()->firstOrFail();
 
-                $this->syncMembersCount($group);
+            $existing = GroupMember::query()
+                ->where('group_id', $lockedGroup->id)
+                ->where('user_id', $user->id)
+                ->lockForUpdate()
+                ->first();
+
+            if ($existing) {
+                if ($existing->status === 'banned') {
+                    throw ValidationException::withMessages(['group' => 'You cannot join this group.']);
+                }
+
+                return 'joined';
+            }
+
+            if ($lockedGroup->isHidden()) {
+                throw ValidationException::withMessages(['group' => 'Hidden groups are invitation-only.']);
+            }
+
+            if ($lockedGroup->isPublic() && $lockedGroup->join_policy === 'open') {
+                try {
+                    GroupMember::create([
+                        'group_id' => $lockedGroup->id,
+                        'user_id' => $user->id,
+                        'role' => GroupRole::Member,
+                        'status' => 'active',
+                        'joined_at' => now(),
+                    ]);
+                } catch (UniqueConstraintViolationException) {
+                    // Concurrent join already persisted membership.
+                }
+
+                $this->syncMembersCount($lockedGroup);
 
                 return 'joined';
             }
 
             GroupJoinRequest::updateOrCreate(
-                ['group_id' => $group->id, 'user_id' => $user->id],
+                ['group_id' => $lockedGroup->id, 'user_id' => $user->id],
                 ['status' => 'pending', 'message' => $message ? Str::limit(trim($message), 500, '') : null, 'reviewed_by' => null, 'reviewed_at' => null]
             );
 
@@ -186,35 +211,64 @@ class GroupService
             ]);
         }
 
-        $group->memberships()->where('user_id', $user->id)->where('status', '!=', 'banned')->delete();
-        $this->syncMembersCount($group);
+        DB::transaction(function () use ($user, $group): void {
+            $lockedGroup = Group::query()->whereKey($group->id)->lockForUpdate()->firstOrFail();
+            $lockedGroup->memberships()
+                ->where('user_id', $user->id)
+                ->where('status', '!=', 'banned')
+                ->lockForUpdate()
+                ->delete();
+
+            $this->syncMembersCount($lockedGroup);
+        });
     }
 
     public function approveJoinRequest(User $actor, Group $group, GroupJoinRequest $joinRequest): void
     {
         DB::transaction(function () use ($actor, $group, $joinRequest): void {
-            $joinRequest->update([
+            $lockedGroup = Group::query()->whereKey($group->id)->lockForUpdate()->firstOrFail();
+            $lockedRequest = GroupJoinRequest::query()
+                ->whereKey($joinRequest->id)
+                ->where('group_id', $lockedGroup->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($lockedRequest->status !== 'pending') {
+                throw ValidationException::withMessages(['request' => 'This join request has already been processed.']);
+            }
+
+            $existingMember = GroupMember::query()
+                ->where('group_id', $lockedGroup->id)
+                ->where('user_id', $lockedRequest->user_id)
+                ->lockForUpdate()
+                ->first();
+
+            if ($existingMember && $existingMember->status === 'banned') {
+                throw ValidationException::withMessages(['request' => 'Banned users cannot be approved into this group.']);
+            }
+
+            $lockedRequest->update([
                 'status' => 'approved',
                 'reviewed_by' => $actor->id,
                 'reviewed_at' => now(),
             ]);
 
             GroupMember::updateOrCreate(
-                ['group_id' => $group->id, 'user_id' => $joinRequest->user_id],
+                ['group_id' => $lockedGroup->id, 'user_id' => $lockedRequest->user_id],
                 ['role' => GroupRole::Member, 'status' => 'active', 'restricted_until' => null, 'joined_at' => now()]
             );
 
-            $this->syncMembersCount($group);
-            $this->log($group, $actor, 'member.approved', $joinRequest->user, null, 'Join request approved.');
+            $this->syncMembersCount($lockedGroup);
+            $this->log($lockedGroup, $actor, 'member.approved', $lockedRequest->user, null, 'Join request approved.');
 
-            $joinRequest->user?->notify(new SocialInteractionNotification(
+            $lockedRequest->user?->notify(new SocialInteractionNotification(
                 'group_approved',
                 $actor->name,
                 $actor->username,
-                "Your request to join {$group->name} was approved",
-                $group->name,
-                route('groups.show', $group),
-                ['group_id' => $group->id]
+                "Your request to join {$lockedGroup->name} was approved",
+                $lockedGroup->name,
+                route('groups.show', $lockedGroup),
+                ['group_id' => $lockedGroup->id]
             ));
         });
     }
@@ -222,13 +276,23 @@ class GroupService
     public function rejectJoinRequest(User $actor, Group $group, GroupJoinRequest $joinRequest): void
     {
         DB::transaction(function () use ($actor, $group, $joinRequest): void {
-            $joinRequest->update([
+            $lockedRequest = GroupJoinRequest::query()
+                ->whereKey($joinRequest->id)
+                ->where('group_id', $group->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($lockedRequest->status !== 'pending') {
+                throw ValidationException::withMessages(['request' => 'This join request has already been processed.']);
+            }
+
+            $lockedRequest->update([
                 'status' => 'rejected',
                 'reviewed_by' => $actor->id,
                 'reviewed_at' => now(),
             ]);
 
-            $this->log($group, $actor, 'member.rejected', $joinRequest->user, null, 'Join request declined.');
+            $this->log($group, $actor, 'member.rejected', $lockedRequest->user, null, 'Join request declined.');
         });
     }
 
@@ -269,29 +333,39 @@ class GroupService
 
     public function respondInvitation(User $invitee, GroupInvitation $invitation, bool $accept): void
     {
-        if ($invitee->isDeactivated() || $invitation->invitee_id !== $invitee->id || $invitation->status !== 'pending') {
+        if ($invitee->isDeactivated()) {
             throw ValidationException::withMessages(['invitation' => 'This invitation is no longer valid.']);
         }
 
-        $group = $invitation->group;
-        $existingMember = $group?->memberRecord($invitee);
-        if ($existingMember && $existingMember->status === 'banned') {
-            throw ValidationException::withMessages(['invitation' => 'You cannot join this group.']);
-        }
-
         DB::transaction(function () use ($invitee, $invitation, $accept): void {
-            $invitation->update([
+            $lockedInvite = GroupInvitation::query()->whereKey($invitation->id)->lockForUpdate()->first();
+            if (! $lockedInvite || $lockedInvite->invitee_id !== $invitee->id || $lockedInvite->status !== 'pending') {
+                throw ValidationException::withMessages(['invitation' => 'This invitation is no longer valid.']);
+            }
+
+            $lockedGroup = Group::query()->whereKey($lockedInvite->group_id)->lockForUpdate()->firstOrFail();
+            $existingMember = GroupMember::query()
+                ->where('group_id', $lockedGroup->id)
+                ->where('user_id', $invitee->id)
+                ->lockForUpdate()
+                ->first();
+
+            if ($existingMember && $existingMember->status === 'banned') {
+                throw ValidationException::withMessages(['invitation' => 'You cannot join this group.']);
+            }
+
+            $lockedInvite->update([
                 'status' => $accept ? 'accepted' : 'declined',
                 'responded_at' => now(),
             ]);
 
             if ($accept) {
                 GroupMember::updateOrCreate(
-                    ['group_id' => $invitation->group_id, 'user_id' => $invitee->id],
+                    ['group_id' => $lockedGroup->id, 'user_id' => $invitee->id],
                     ['role' => GroupRole::Member, 'status' => 'active', 'restricted_until' => null, 'joined_at' => now()]
                 );
 
-                $this->syncMembersCount($invitation->group);
+                $this->syncMembersCount($lockedGroup);
             }
         });
     }
@@ -302,80 +376,95 @@ class GroupService
             throw ValidationException::withMessages(['role' => 'Group owner role cannot be changed this way.']);
         }
 
-        $actorRole = $group->roleFor($actor);
-        $targetRole = $group->roleFor($target);
+        DB::transaction(function () use ($actor, $group, $target, $nextRole): void {
+            $lockedGroup = Group::query()->whereKey($group->id)->lockForUpdate()->firstOrFail();
+            $membership = GroupMember::query()
+                ->where('group_id', $lockedGroup->id)
+                ->where('user_id', $target->id)
+                ->lockForUpdate()
+                ->first();
 
-        if (! $actor->isAdmin() && $actorRole !== GroupRole::Owner && ($nextRole === GroupRole::Admin || $targetRole === GroupRole::Admin)) {
-            throw ValidationException::withMessages(['role' => 'Only the group owner can assign or modify Group Admins.']);
-        }
+            if (! $membership || $membership->status === 'banned') {
+                throw ValidationException::withMessages(['role' => 'User must be an active member first.']);
+            }
 
-        $membership = $group->memberRecord($target);
-        if (! $membership || $membership->status === 'banned') {
-            throw ValidationException::withMessages(['role' => 'User must be an active member first.']);
-        }
+            $actorRole = $lockedGroup->roleFor($actor);
+            $targetRole = $membership->role;
 
-        DB::transaction(function () use ($actor, $group, $target, $membership, $nextRole): void {
+            if (! $actor->isAdmin() && $actorRole !== GroupRole::Owner && ($nextRole === GroupRole::Admin || $targetRole === GroupRole::Admin)) {
+                throw ValidationException::withMessages(['role' => 'Only the group owner can assign or modify Group Admins.']);
+            }
+
             $membership->update(['role' => $nextRole]);
-            $this->log($group, $actor, 'member.role_updated', $target, null, "Assigned role: {$nextRole->label()}");
+            $this->log($lockedGroup, $actor, 'member.role_updated', $target, null, "Assigned role: {$nextRole->label()}");
 
             $target->notify(new SocialInteractionNotification(
                 'group_role',
                 $actor->name,
                 $actor->username,
-                "Your role in {$group->name} is now {$nextRole->label()}",
-                $group->name,
-                route('groups.show', $group),
-                ['group_id' => $group->id]
+                "Your role in {$lockedGroup->name} is now {$nextRole->label()}",
+                $lockedGroup->name,
+                route('groups.show', $lockedGroup),
+                ['group_id' => $lockedGroup->id]
             ));
         });
     }
 
     public function moderateMember(User $actor, Group $group, User $target, string $action, string $reason, ?int $days = 3): void
     {
-        $actorRole = $group->roleFor($actor);
-        $targetRole = $group->roleFor($target);
-
-        if ($target->id === $group->owner_id || (! $actor->isAdmin() && $actorRole && $targetRole && $targetRole->rank() >= $actorRole->rank())) {
+        if ($target->id === $group->owner_id) {
             throw ValidationException::withMessages(['member' => 'Cannot moderate a group member with equal or higher group rank.']);
         }
 
-        $membership = $group->memberRecord($target);
-        if (! $membership) {
-            throw ValidationException::withMessages(['member' => 'Member not found in group.']);
-        }
+        DB::transaction(function () use ($actor, $group, $target, $action, $reason, $days): void {
+            $lockedGroup = Group::query()->whereKey($group->id)->lockForUpdate()->firstOrFail();
+            $membership = GroupMember::query()
+                ->where('group_id', $lockedGroup->id)
+                ->where('user_id', $target->id)
+                ->lockForUpdate()
+                ->first();
 
-        DB::transaction(function () use ($actor, $group, $target, $membership, $action, $reason, $days): void {
+            if (! $membership) {
+                throw ValidationException::withMessages(['member' => 'Member not found in group.']);
+            }
+
+            $actorRole = $lockedGroup->roleFor($actor);
+            $targetRole = $membership->role;
+            if (! $actor->isAdmin() && $actorRole && $targetRole && $targetRole->rank() >= $actorRole->rank()) {
+                throw ValidationException::withMessages(['member' => 'Cannot moderate a group member with equal or higher group rank.']);
+            }
+
             if ($action === 'warn') {
                 UserWarning::create([
                     'user_id' => $target->id,
                     'issued_by' => $actor->id,
-                    'reason' => "[Group: {$group->name}] {$reason}",
+                    'reason' => "[Group: {$lockedGroup->name}] {$reason}",
                 ]);
-                $this->log($group, $actor, 'member.warned', $target, null, $reason);
+                $this->log($lockedGroup, $actor, 'member.warned', $target, null, $reason);
             } elseif ($action === 'restrict') {
                 $membership->update([
                     'status' => 'restricted',
                     'restricted_until' => now()->addDays(max(1, min($days ?? 3, 90))),
                 ]);
-                $this->log($group, $actor, 'member.restricted', $target, null, $reason);
+                $this->log($lockedGroup, $actor, 'member.restricted', $target, null, $reason);
             } elseif ($action === 'ban') {
                 $membership->update([
                     'status' => 'banned',
                     'restricted_until' => null,
                 ]);
-                $this->syncMembersCount($group);
-                $this->log($group, $actor, 'member.banned', $target, null, $reason);
+                $this->syncMembersCount($lockedGroup);
+                $this->log($lockedGroup, $actor, 'member.banned', $target, null, $reason);
             } elseif ($action === 'unban' || $action === 'unrestrict') {
                 $membership->update([
                     'status' => 'active',
                     'restricted_until' => null,
                 ]);
-                $this->syncMembersCount($group);
-                $this->log($group, $actor, 'member.restored', $target, null, $reason);
+                $this->syncMembersCount($lockedGroup);
+                $this->log($lockedGroup, $actor, 'member.restored', $target, null, $reason);
             } elseif ($action === 'remove') {
                 $membership->delete();
-                $this->syncMembersCount($group);
-                $this->log($group, $actor, 'member.removed', $target, null, $reason);
+                $this->syncMembersCount($lockedGroup);
+                $this->log($lockedGroup, $actor, 'member.removed', $target, null, $reason);
             }
         });
     }
@@ -442,8 +531,19 @@ class GroupService
         }
 
         DB::transaction(function () use ($actor, $group, $post, $reason): void {
-            $post->forceFill(['is_hidden' => true])->save();
-            $this->log($group, $actor, 'post.removed', $post->author, $post, $reason);
+            $lockedGroup = Group::query()->whereKey($group->id)->lockForUpdate()->firstOrFail();
+            $lockedPost = Post::query()->whereKey($post->id)->lockForUpdate()->firstOrFail();
+
+            $lockedPost->forceFill(['is_hidden' => true])->save();
+            $visiblePostsCount = Post::query()
+                ->where('group_id', $lockedGroup->id)
+                ->whereNull('parent_id')
+                ->where('is_hidden', false)
+                ->count();
+            $lockedGroup->forceFill(['posts_count' => $visiblePostsCount])->save();
+            $group->posts_count = $visiblePostsCount;
+
+            $this->log($lockedGroup, $actor, 'post.removed', $lockedPost->author, $lockedPost, $reason);
         });
     }
 
@@ -475,8 +575,10 @@ class GroupService
 
     private function syncMembersCount(Group $group): void
     {
-        $count = $group->memberships()->where('status', '!=', 'banned')->count();
-        $group->forceFill(['members_count' => $count])->save();
+        $locked = Group::query()->whereKey($group->id)->lockForUpdate()->first() ?? $group;
+        $count = $locked->memberships()->where('status', '!=', 'banned')->count();
+        $locked->forceFill(['members_count' => $count])->save();
+        $group->members_count = $count;
     }
 
     private function uniqueSlug(string $seed): string

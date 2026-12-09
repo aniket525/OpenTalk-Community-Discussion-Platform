@@ -7,6 +7,7 @@ use App\Models\ConversationMember;
 use App\Models\Message;
 use App\Models\User;
 use App\Notifications\SocialInteractionNotification;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -47,20 +48,25 @@ class MessagingService
         return DB::transaction(function () use ($sender, $recipient): Conversation {
             $key = Conversation::directKeyFor($sender, $recipient);
 
-            $conversation = Conversation::query()->firstOrCreate(
-                ['direct_key' => $key],
-                ['last_message_at' => now()]
-            );
+            try {
+                $conversation = Conversation::query()->firstOrCreate(
+                    ['direct_key' => $key],
+                    ['last_message_at' => now()]
+                );
+            } catch (UniqueConstraintViolationException) {
+                $conversation = Conversation::query()->where('direct_key', $key)->firstOrFail();
+            }
 
-            ConversationMember::query()->firstOrCreate(
-                ['conversation_id' => $conversation->id, 'user_id' => $sender->id],
-                ['last_read_at' => now()]
-            );
-
-            ConversationMember::query()->firstOrCreate(
-                ['conversation_id' => $conversation->id, 'user_id' => $recipient->id],
-                ['last_read_at' => null]
-            );
+            foreach ([[$sender->id, now()], [$recipient->id, null]] as [$memberId, $readAt]) {
+                try {
+                    ConversationMember::query()->firstOrCreate(
+                        ['conversation_id' => $conversation->id, 'user_id' => $memberId],
+                        ['last_read_at' => $readAt]
+                    );
+                } catch (UniqueConstraintViolationException) {
+                    // Concurrent member creation already succeeded.
+                }
+            }
 
             return $conversation;
         });
@@ -68,27 +74,32 @@ class MessagingService
 
     public function sendMessage(User $sender, Conversation $conversation, string $body): Message
     {
-        if (! $conversation->memberships()->where('user_id', $sender->id)->exists()) {
-            abort(403, 'You are not a participant in this conversation.');
-        }
+        return DB::transaction(function () use ($sender, $conversation, $body): Message {
+            $lockedConversation = Conversation::query()
+                ->whereKey($conversation->id)
+                ->lockForUpdate()
+                ->firstOrFail();
 
-        $other = $conversation->participants()->where('users.id', '!=', $sender->id)->first();
-        if (! $other || ! $this->canMessage($sender, $other)) {
-            throw ValidationException::withMessages([
-                'body' => 'You cannot send messages in this conversation.',
-            ]);
-        }
+            if (! $lockedConversation->memberships()->where('user_id', $sender->id)->exists()) {
+                abort(403, 'You are not a participant in this conversation.');
+            }
 
-        return DB::transaction(function () use ($sender, $other, $conversation, $body): Message {
+            $other = $lockedConversation->participants()->where('users.id', '!=', $sender->id)->first();
+            if (! $other || ! $this->canMessage($sender, $other)) {
+                throw ValidationException::withMessages([
+                    'body' => 'You cannot send messages in this conversation.',
+                ]);
+            }
+
             $message = Message::create([
-                'conversation_id' => $conversation->id,
+                'conversation_id' => $lockedConversation->id,
                 'sender_id' => $sender->id,
                 'body' => trim($body),
             ]);
 
-            $conversation->forceFill(['last_message_at' => now()])->save();
+            $lockedConversation->forceFill(['last_message_at' => now()])->save();
 
-            $conversation->memberships()
+            $lockedConversation->memberships()
                 ->where('user_id', $sender->id)
                 ->update(['last_read_at' => now()]);
 
@@ -98,8 +109,8 @@ class MessagingService
                 $sender->username,
                 "New message from {$sender->name}",
                 Str::limit($message->body, 120),
-                route('messages.show', $conversation),
-                ['conversation_id' => $conversation->id]
+                route('messages.show', $lockedConversation),
+                ['conversation_id' => $lockedConversation->id]
             ));
 
             return $message;

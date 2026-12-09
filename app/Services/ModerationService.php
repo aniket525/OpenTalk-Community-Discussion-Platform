@@ -6,6 +6,8 @@ use App\Enums\ModerationAction;
 use App\Enums\ReportStatus;
 use App\Models\Category;
 use App\Models\Comment;
+use App\Models\Community;
+use App\Models\Group;
 use App\Models\ModerationLog;
 use App\Models\Post;
 use App\Models\Report;
@@ -23,7 +25,11 @@ use InvalidArgumentException;
 
 class ModerationService
 {
-    public function __construct(private readonly PostService $postService) {}
+    public function __construct(
+        private readonly PostService $postService,
+        private readonly SocialPostService $socialPostService,
+        private readonly HashtagService $hashtagService,
+    ) {}
 
     public function togglePin(User $moderator, Thread $thread, ?string $reason = null): Thread
     {
@@ -101,20 +107,45 @@ class ModerationService
         $thread = $post->thread;
 
         DB::transaction(function () use ($moderator, $post, $thread, $hidden, $reason): void {
+            $lockedPost = Post::query()->whereKey($post->id)->lockForUpdate()->firstOrFail();
+            $lockedPost->is_hidden = $hidden;
+            $lockedPost->save();
             $post->is_hidden = $hidden;
-            $post->save();
 
             if ($thread) {
                 $this->postService->syncThreadActivity($thread);
             }
 
+            if ($lockedPost->parent_id !== null) {
+                $lockedParent = Post::query()->whereKey($lockedPost->parent_id)->lockForUpdate()->first();
+                if ($lockedParent) {
+                    $this->socialPostService->syncCommentsCount($lockedParent);
+                }
+            }
+
+            if ($lockedPost->community_id !== null && $lockedPost->parent_id === null) {
+                $lockedCommunity = Community::query()->whereKey($lockedPost->community_id)->lockForUpdate()->first();
+                if ($lockedCommunity) {
+                    $this->socialPostService->syncCommunityPostsCount($lockedCommunity);
+                }
+            }
+
+            if ($lockedPost->group_id !== null && $lockedPost->parent_id === null) {
+                $lockedGroup = Group::query()->whereKey($lockedPost->group_id)->lockForUpdate()->first();
+                if ($lockedGroup) {
+                    $this->socialPostService->syncGroupPostsCount($lockedGroup);
+                }
+            }
+
+            $this->hashtagService->refreshCountsForPost($lockedPost);
+
             $this->recordLog(
                 moderator: $moderator,
                 categoryId: $thread?->category_id,
-                subject: $post,
+                subject: $lockedPost,
                 action: $hidden ? ModerationAction::PostHidden : ModerationAction::PostRestored,
                 reason: $reason,
-                metadata: ['thread_id' => $post->thread_id]
+                metadata: ['thread_id' => $lockedPost->thread_id]
             );
         });
 
@@ -176,23 +207,25 @@ class ModerationService
         $report->loadMissing('reportable');
 
         DB::transaction(function () use ($moderator, $report, $status, $note): void {
+            $lockedReport = Report::query()->whereKey($report->id)->lockForUpdate()->firstOrFail();
+            $lockedReport->status = $status;
+            $lockedReport->resolved_by = $moderator->id;
+            $lockedReport->resolution_note = $note !== null && trim($note) !== '' ? trim($note) : null;
+            $lockedReport->resolved_at = now();
+            $lockedReport->save();
             $report->status = $status;
-            $report->resolved_by = $moderator->id;
-            $report->resolution_note = $note !== null && trim($note) !== '' ? trim($note) : null;
-            $report->resolved_at = now();
-            $report->save();
 
             $this->recordLog(
                 moderator: $moderator,
-                categoryId: $report->category_id,
-                subject: $report,
+                categoryId: $lockedReport->category_id,
+                subject: $lockedReport,
                 action: $status === ReportStatus::Resolved
                     ? ModerationAction::ReportResolved
                     : ModerationAction::ReportDismissed,
-                reason: $report->resolution_note,
+                reason: $lockedReport->resolution_note,
                 metadata: [
-                    'reportable_type' => $report->reportable_type,
-                    'reportable_id' => $report->reportable_id,
+                    'reportable_type' => $lockedReport->reportable_type,
+                    'reportable_id' => $lockedReport->reportable_id,
                 ]
             );
         });

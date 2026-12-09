@@ -111,7 +111,9 @@ class AdminService
     public function updateUserRole(User $admin, User $target, UserRole $nextRole): User
     {
         return DB::transaction(function () use ($admin, $target, $nextRole): User {
-            if (! $admin->isSuperAdmin() && ($target->isSuperAdmin() || $nextRole === UserRole::SuperAdmin)) {
+            $lockedTarget = User::query()->whereKey($target->id)->lockForUpdate()->firstOrFail();
+
+            if (! $admin->isSuperAdmin() && ($lockedTarget->isSuperAdmin() || $nextRole === UserRole::SuperAdmin)) {
                 throw ValidationException::withMessages([
                     'role' => 'Only a Super Admin can assign or modify Super Admin privileges.',
                 ]);
@@ -119,9 +121,11 @@ class AdminService
 
             $isNextAdminTier = in_array($nextRole, [UserRole::Admin, UserRole::SuperAdmin], true);
 
-            if ($target->isAdmin() && ! $isNextAdminTier) {
+            if ($lockedTarget->isAdmin() && ! $isNextAdminTier) {
                 $adminCount = User::query()
                     ->whereIn('role', [UserRole::Admin->value, UserRole::SuperAdmin->value])
+                    ->lockForUpdate()
+                    ->get()
                     ->count();
 
                 if ($adminCount <= 1) {
@@ -131,14 +135,14 @@ class AdminService
                 }
             }
 
-            $target->role = $nextRole;
-            $target->save();
+            $lockedTarget->role = $nextRole;
+            $lockedTarget->save();
 
             if ($nextRole === UserRole::Member) {
-                $target->moderatedCategories()->detach();
+                $lockedTarget->moderatedCategories()->detach();
             }
 
-            return $target;
+            return $lockedTarget;
         });
     }
 

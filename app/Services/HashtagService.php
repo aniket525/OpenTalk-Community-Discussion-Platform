@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Hashtag;
 use App\Models\Post;
 use App\Models\User;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -53,10 +54,14 @@ class HashtagService
             $tags = collect();
 
             foreach ($parsed as $item) {
-                $tag = Hashtag::query()->firstOrCreate(
-                    ['slug' => $item['slug']],
-                    ['name' => $item['name'], 'posts_count' => 0, 'followers_count' => 0]
-                );
+                try {
+                    $tag = Hashtag::query()->firstOrCreate(
+                        ['slug' => $item['slug']],
+                        ['name' => $item['name'], 'posts_count' => 0, 'followers_count' => 0]
+                    );
+                } catch (UniqueConstraintViolationException) {
+                    $tag = Hashtag::query()->where('slug', $item['slug'])->firstOrFail();
+                }
 
                 $tagIds[$tag->id] = ['created_at' => $post->created_at ?? now()];
                 $tags->push($tag);
@@ -80,19 +85,31 @@ class HashtagService
     public function toggleFollow(User $user, Hashtag $hashtag): bool
     {
         return DB::transaction(function () use ($user, $hashtag): bool {
-            $exists = $user->followedHashtags()->where('hashtags.id', $hashtag->id)->exists();
+            $lockedHashtag = Hashtag::query()->whereKey($hashtag->id)->lockForUpdate()->firstOrFail();
+
+            $exists = DB::table('user_hashtags')
+                ->where('user_id', $user->id)
+                ->where('hashtag_id', $lockedHashtag->id)
+                ->lockForUpdate()
+                ->exists();
 
             if ($exists) {
-                $user->followedHashtags()->detach($hashtag->id);
+                $user->followedHashtags()->detach($lockedHashtag->id);
                 $following = false;
             } else {
-                $user->followedHashtags()->attach($hashtag->id, ['created_at' => now()]);
+                try {
+                    $user->followedHashtags()->attach($lockedHashtag->id, ['created_at' => now()]);
+                } catch (UniqueConstraintViolationException) {
+                    // Concurrent follow request already created row.
+                }
                 $following = true;
             }
 
-            $hashtag->forceFill([
-                'followers_count' => $hashtag->followers()->count(),
+            $count = $lockedHashtag->followers()->count();
+            $lockedHashtag->forceFill([
+                'followers_count' => $count,
             ])->save();
+            $hashtag->followers_count = $count;
 
             return $following;
         });
@@ -248,7 +265,11 @@ class HashtagService
      */
     private function refreshPostCounts(array $hashtagIds): void
     {
+        sort($hashtagIds);
+
         foreach ($hashtagIds as $id) {
+            Hashtag::query()->whereKey($id)->lockForUpdate()->first();
+
             $count = DB::table('post_hashtags')
                 ->join('posts', 'posts.id', '=', 'post_hashtags.post_id')
                 ->where('post_hashtags.hashtag_id', $id)

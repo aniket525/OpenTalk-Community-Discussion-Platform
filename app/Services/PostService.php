@@ -19,22 +19,30 @@ class PostService
      */
     public function createReply(User $author, Thread $thread, string $body, array $files = []): Post
     {
-        $post = DB::transaction(function () use ($author, $thread, $body, $files): Post {
-            $post = Post::create([
-                'thread_id' => $thread->id,
-                'user_id' => $author->id,
-                'body' => trim($body),
-                'is_opening' => false,
-            ]);
+        $storedMediaPaths = [];
 
-            if (! empty($files)) {
-                $this->media->attachMedia($post, $files, [], 'media');
-            }
+        try {
+            $post = DB::transaction(function () use ($author, $thread, $body, $files, &$storedMediaPaths): Post {
+                $post = Post::create([
+                    'thread_id' => $thread->id,
+                    'user_id' => $author->id,
+                    'body' => trim($body),
+                    'is_opening' => false,
+                ]);
 
-            $this->syncThreadActivity($thread);
+                if (! empty($files)) {
+                    $storedMediaPaths = $this->media->attachMedia($post, $files, [], 'media');
+                }
 
-            return $post->load(['author', 'media']);
-        });
+                $this->syncThreadActivity($thread);
+
+                return $post->load(['author', 'media']);
+            });
+        } catch (\Throwable $e) {
+            $this->media->deleteMediaPaths($storedMediaPaths);
+
+            throw $e;
+        }
 
         $threadAuthor = $thread->author;
         if ($threadAuthor && $threadAuthor->id !== $author->id) {
@@ -50,22 +58,30 @@ class PostService
      */
     public function updatePost(Post $post, string $body, array $files = [], array $removeMediaIds = []): Post
     {
-        return DB::transaction(function () use ($post, $body, $files, $removeMediaIds): Post {
-            $nextBody = trim($body);
-            $hasMediaChanges = ! empty($files) || ! empty($removeMediaIds);
+        $storedMediaPaths = [];
 
-            if ($post->body !== $nextBody || $hasMediaChanges) {
-                $post->body = $nextBody;
-                $post->edited_at = now();
-                $post->save();
-            }
+        try {
+            return DB::transaction(function () use ($post, $body, $files, $removeMediaIds, &$storedMediaPaths): Post {
+                $nextBody = trim($body);
+                $hasMediaChanges = ! empty($files) || ! empty($removeMediaIds);
 
-            if ($hasMediaChanges) {
-                $this->media->attachMedia($post, $files, $removeMediaIds, 'media');
-            }
+                if ($post->body !== $nextBody || $hasMediaChanges) {
+                    $post->body = $nextBody;
+                    $post->edited_at = now();
+                    $post->save();
+                }
 
-            return $post->fresh(['media']);
-        });
+                if ($hasMediaChanges) {
+                    $storedMediaPaths = $this->media->attachMedia($post, $files, $removeMediaIds, 'media');
+                }
+
+                return $post->fresh(['media']);
+            });
+        } catch (\Throwable $e) {
+            $this->media->deleteMediaPaths($storedMediaPaths);
+
+            throw $e;
+        }
     }
 
     public function deletePost(Post $post): void
