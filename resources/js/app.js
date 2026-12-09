@@ -47,3 +47,30 @@ document.addEventListener('click', (event) => {
     toggleButton.setAttribute('aria-pressed', nextIsText ? 'true' : 'false');
     toggleButton.textContent = nextIsText ? 'Hide' : 'Show';
 });
+
+document.addEventListener('change', (event) => {
+    const input = event.target;
+    if (!(input instanceof HTMLInputElement) || input.type !== 'file') {
+        return;
+    }
+
+    const targetId = input.dataset.imagePreview;
+    const preview = targetId ? document.getElementById(targetId) : null;
+    if (!(preview instanceof HTMLImageElement) || !input.files || !input.files[0]) {
+        return;
+    }
+
+    const file = input.files[0];
+    if (!file.type.startsWith('image/')) {
+        return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = (e) => {
+        if (typeof e.target?.result === 'string') {
+            preview.src = e.target.result;
+            preview.hidden = false;
+        }
+    };
+    reader.readAsDataURL(file);
+});
