@@ -1,5 +1,7 @@
 import './bootstrap';
 
+const THEME_STORAGE_KEY = 'adda.theme';
+
 function getEffectiveTheme(theme) {
     if (theme === 'system') {
         return window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches
@@ -164,6 +166,12 @@ function applyWorkspaceLayout() {
 applyWorkspaceLayout();
 
 document.addEventListener('DOMContentLoaded', () => {
+    try {
+        const storedTheme = window.localStorage.getItem(THEME_STORAGE_KEY);
+        if ((storedTheme === 'light' || storedTheme === 'dark') && !document.cookie.includes('adda_theme=')) {
+            document.documentElement.dataset.theme = storedTheme;
+        }
+    } catch (_) {}
     updateThemeLabels(document.documentElement.dataset.theme || 'dark');
     applyWorkspaceLayout();
     window.requestAnimationFrame(() => {
@@ -465,6 +473,9 @@ document.addEventListener('click', (event) => {
         const next = currentEffective === 'light' ? 'dark' : 'light';
         html.dataset.theme = next;
         updateThemeLabels(next);
+        try {
+            window.localStorage.setItem(THEME_STORAGE_KEY, next);
+        } catch (_) {}
 
         const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
         if (csrf) {

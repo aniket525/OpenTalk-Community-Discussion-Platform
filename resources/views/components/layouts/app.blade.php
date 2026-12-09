@@ -186,14 +186,6 @@
                 </nav>
 
                 <div class="adda-sidebar-bottom">
-                    <button type="button" class="adda-btn adda-btn--ghost adda-theme-switch" data-theme-toggle>
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
-                            <circle cx="12" cy="12" r="4"/>
-                            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" stroke-linecap="round"/>
-                        </svg>
-                        <span class="adda-nav-label" data-theme-label>{{ ($activeTheme ?? 'dark') === 'light' ? 'Dark mode' : 'Light mode' }}</span>
-                    </button>
-
                     @auth
                         <div class="adda-user-pill">
                             <a href="{{ route('account.show') }}" class="adda-user-pill-info">
@@ -260,24 +252,41 @@
                     </svg>
                     <span>Menu</span>
                 </button>
-                @unless ($hideRightRail)
+
+                <div class="adda-workspace-dock-right">
+                    @unless ($hideRightRail)
+                        <button
+                            type="button"
+                            class="adda-restore-pill adda-restore-pill--right"
+                            data-toggle-right
+                            data-restore-right
+                            aria-label="Expand right sidebar"
+                            aria-controls="adda-right-sidebar"
+                            aria-expanded="false"
+                            title="Expand right sidebar"
+                            hidden
+                        >
+                            <span>Trends</span>
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                                <path d="M15 18l-6-6 6-6" stroke-linecap="round" stroke-linejoin="round" />
+                            </svg>
+                        </button>
+                    @endunless
+
                     <button
                         type="button"
-                        class="adda-restore-pill adda-restore-pill--right"
-                        data-toggle-right
-                        data-restore-right
-                        aria-label="Expand right sidebar"
-                        aria-controls="adda-right-sidebar"
-                        aria-expanded="false"
-                        title="Expand right sidebar"
-                        hidden
+                        class="adda-icon-btn adda-header-theme-toggle"
+                        data-theme-toggle
+                        title="Toggle light or dark mode"
+                        aria-label="Toggle light or dark mode"
                     >
-                        <span>Trends</span>
-                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
-                            <path d="M15 18l-6-6 6-6" stroke-linecap="round" stroke-linejoin="round" />
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
+                            <circle cx="12" cy="12" r="4"/>
+                            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" stroke-linecap="round"/>
                         </svg>
+                        <span data-theme-label>{{ ($activeTheme ?? 'dark') === 'light' ? 'Dark mode' : 'Light mode' }}</span>
                     </button>
-                @endunless
+                </div>
             </div>
 
             <div class="adda-center-inner">
