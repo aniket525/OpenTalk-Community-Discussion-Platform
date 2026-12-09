@@ -45,6 +45,9 @@
                         <button type="submit" class="adda-btn">Leave group</button>
                     </form>
                 @endif
+                @can('report', $group)
+                    <a href="{{ route('reports.create', ['type' => 'group', 'id' => $group->id]) }}" class="adda-btn">Report group</a>
+                @endcan
             @endauth
         </div>
     </div>

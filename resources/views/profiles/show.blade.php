@@ -36,6 +36,9 @@
                             @endif
                         </button>
                     </form>
+                    @can('report', $profileUser)
+                        <a href="{{ route('reports.create', ['type' => 'user', 'id' => $profileUser->id]) }}" class="adda-btn">Report</a>
+                    @endcan
                 @endcan
             @endauth
         </div>

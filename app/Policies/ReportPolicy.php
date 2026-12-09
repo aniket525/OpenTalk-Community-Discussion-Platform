@@ -16,9 +16,15 @@ class ReportPolicy
 
     public function view(User $user, Report $report): bool
     {
-        return ! $user->isSuspended()
-            && $user->hasVerifiedEmail()
-            && $user->moderatesCategory($report->category_id);
+        if ($user->isSuspended() || ! $user->hasVerifiedEmail()) {
+            return false;
+        }
+
+        if ($report->category_id === null) {
+            return $user->isAdmin() || $user->isModerator();
+        }
+
+        return $user->moderatesCategory($report->category_id);
     }
 
     public function resolve(User $user, Report $report): bool

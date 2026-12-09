@@ -1,4 +1,4 @@
-<x-layouts.app title="Admin · Settings">
+<x-layouts.app title="Admin · Settings" :hide-right-rail="true">
     <p class="adda-kicker">{{ config('app.name', 'Adda') }} · Administration</p>
     <h1 class="adda-headline">Forum settings</h1>
     <p class="adda-subhead">Configure Adda community identity, registration, and pagination defaults.</p>

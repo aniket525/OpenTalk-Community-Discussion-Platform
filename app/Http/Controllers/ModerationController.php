@@ -51,7 +51,15 @@ class ModerationController extends Controller
             ->when(
                 $selectedCategory !== null,
                 fn ($q) => $q->where('category_id', $selectedCategory->id),
-                fn ($q) => $q->whereIn('category_id', $allowedCategoryIds === [] ? [-1] : $allowedCategoryIds)
+                function ($q) use ($user, $allowedCategoryIds): void {
+                    if ($user->isAdmin()) {
+                        return;
+                    }
+                    $q->where(function ($sub) use ($allowedCategoryIds): void {
+                        $sub->whereIn('category_id', $allowedCategoryIds === [] ? [-1] : $allowedCategoryIds)
+                            ->orWhereNull('category_id');
+                    });
+                }
             )
             ->when($statusFilter !== 'all', fn ($q) => $q->where('status', $statusFilter))
             ->with(['reporter', 'resolver', 'category', 'reportable'])
@@ -61,7 +69,12 @@ class ModerationController extends Controller
         $reports = $reportsQuery->paginate(15)->withQueryString();
 
         $recentLogs = ModerationLog::query()
-            ->whereIn('category_id', $allowedCategoryIds === [] ? [-1] : $allowedCategoryIds)
+            ->when(! $user->isAdmin(), function ($q) use ($allowedCategoryIds): void {
+                $q->where(function ($sub) use ($allowedCategoryIds): void {
+                    $sub->whereIn('category_id', $allowedCategoryIds === [] ? [-1] : $allowedCategoryIds)
+                        ->orWhereNull('category_id');
+                });
+            })
             ->with(['moderator', 'category'])
             ->latest('created_at')
             ->latest('id')
@@ -198,5 +211,18 @@ class ModerationController extends Controller
         );
 
         return back()->with('status', "Member @{$user->username} unsuspended.");
+    }
+
+    public function warnUser(Request $request, User $user, ModerationService $service): RedirectResponse
+    {
+        $this->authorize('warn', $user);
+
+        $validated = $request->validate([
+            'reason' => ['required', 'string', 'min:3', 'max:500'],
+        ]);
+
+        $service->warnUser($request->user(), $user, $validated['reason']);
+
+        return back()->with('status', "Warning issued to @{$user->username}.");
     }
 }

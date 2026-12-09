@@ -16,8 +16,10 @@ enum ModerationAction: string
     case CommentRestored = 'comment.restore';
     case ReportResolved = 'report.resolve';
     case ReportDismissed = 'report.dismiss';
+    case UserWarned = 'user.warn';
     case UserSuspended = 'user.suspend';
     case UserUnsuspended = 'user.unsuspend';
+    case AccountRestored = 'account.restore';
 
     /**
      * @return list<string>

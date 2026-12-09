@@ -2,8 +2,10 @@
     <nav class="adda-breadcrumb" aria-label="Breadcrumb">
         <a href="{{ route('home') }}">Discussions</a>
         <span aria-hidden="true">/</span>
-        <a href="{{ route('threads.show', $thread) }}">{{ \Illuminate\Support\Str::limit($thread->title, 40) }}</a>
-        <span aria-hidden="true">/</span>
+        @if ($thread)
+            <a href="{{ route('threads.show', $thread) }}">{{ \Illuminate\Support\Str::limit($thread->title, 40) }}</a>
+            <span aria-hidden="true">/</span>
+        @endif
         <span>Report {{ $type }}</span>
     </nav>
 
@@ -11,7 +13,7 @@
         <p class="adda-kicker">{{ config('app.name', 'Adda') }} · Safety</p>
         <h1 class="adda-headline">Report {{ $type }}</h1>
         <p class="adda-subhead">
-            Flag content in <strong>{{ $thread->category->name }}</strong> for moderator review.
+            Flag <strong>{{ $thread?->category?->name ?? $label }}</strong> for moderator review.
         </p>
 
         @if ($errors->any())
@@ -60,7 +62,7 @@
                 <button type="submit" class="adda-btn adda-btn--primary" data-loading-text="Submitting...">
                     Submit report
                 </button>
-                <a href="{{ route('threads.show', $thread) }}" class="adda-link">Cancel</a>
+                <a href="{{ $backUrl }}" class="adda-link">Cancel</a>
             </div>
         </form>
     </div>

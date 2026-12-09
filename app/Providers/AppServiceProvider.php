@@ -16,6 +16,7 @@ use App\Models\User;
 use App\Policies\CategoryPolicy;
 use App\Policies\CommentPolicy;
 use App\Policies\GroupPolicy;
+use App\Policies\MessagePolicy;
 use App\Policies\ModerationLogPolicy;
 use App\Policies\PostPolicy;
 use App\Policies\ReportPolicy;
@@ -143,6 +144,7 @@ class AppServiceProvider extends ServiceProvider
     {
         Gate::policy(Category::class, CategoryPolicy::class);
         Gate::policy(Group::class, GroupPolicy::class);
+        Gate::policy(Message::class, MessagePolicy::class);
         Gate::policy(Thread::class, ThreadPolicy::class);
         Gate::policy(Post::class, PostPolicy::class);
         Gate::policy(Comment::class, CommentPolicy::class);

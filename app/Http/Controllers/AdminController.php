@@ -10,11 +10,16 @@ use App\Http\Requests\Admin\UpdateCategoryRequest;
 use App\Http\Requests\Admin\UpdateSettingsRequest;
 use App\Http\Requests\Admin\UpdateUserRoleRequest;
 use App\Models\Category;
+use App\Models\Comment;
+use App\Models\Community;
+use App\Models\Group;
 use App\Models\ModerationLog;
+use App\Models\Post;
 use App\Models\Report;
 use App\Models\Thread;
 use App\Models\User;
 use App\Services\AdminService;
+use App\Services\ModerationService;
 use App\Services\SettingService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
@@ -27,8 +32,18 @@ class AdminController extends Controller
         return view('admin.index', [
             'stats' => [
                 'users' => User::query()->count(),
+                'active_users' => User::query()->where('is_active', true)->where('is_permanently_suspended', false)->count(),
+                'suspended_users' => User::query()
+                    ->where(function ($q): void {
+                        $q->where('is_permanently_suspended', true)
+                            ->orWhere('suspended_until', '>', now());
+                    })->count(),
                 'categories' => Category::query()->count(),
+                'communities' => Community::query()->count(),
+                'groups' => Group::query()->count(),
                 'threads' => Thread::query()->count(),
+                'posts' => Post::query()->count(),
+                'comments' => Comment::query()->count(),
                 'open_reports' => Report::query()->where('status', ReportStatus::Open)->count(),
                 'audit_logs' => ModerationLog::query()->count(),
             ],
@@ -120,6 +135,15 @@ class AdminController extends Controller
             ->with('status', "Updated @{$user->username} role to {$nextRole->label()}.");
     }
 
+    public function restoreUser(Request $request, User $user, ModerationService $moderation): RedirectResponse
+    {
+        $moderation->restoreAccount($request->user(), $user, $request->input('reason'));
+
+        return redirect()
+            ->route('admin.users')
+            ->with('status', "Restored account @{$user->username}.");
+    }
+
     public function settings(SettingService $settingService): View
     {
         return view('admin.settings', [
@@ -165,7 +189,7 @@ class AdminController extends Controller
             ->withQueryString();
 
         $moderators = User::query()
-            ->whereIn('role', [UserRole::Moderator->value, UserRole::Admin->value])
+            ->whereIn('role', [UserRole::Moderator->value, UserRole::Admin->value, UserRole::SuperAdmin->value])
             ->orderBy('name')
             ->get();
 

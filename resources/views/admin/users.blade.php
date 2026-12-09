@@ -1,4 +1,4 @@
-<x-layouts.app title="Admin · Users">
+<x-layouts.app title="Admin · Users" :hide-right-rail="true">
     <p class="adda-kicker">{{ config('app.name', 'Adda') }} · Administration</p>
     <h1 class="adda-headline">Users &amp; roles</h1>
     <p class="adda-subhead">Search members, manage roles, and enforce account suspensions.</p>
@@ -51,6 +51,9 @@
                                 @if ($member->isSuspended())
                                     <span class="adda-badge adda-badge--danger">Suspended</span>
                                 @endif
+                                @if ($member->isDeactivated())
+                                    <span class="adda-badge adda-badge--danger">Deactivated</span>
+                                @endif
                             </div>
 
                             <div class="adda-meta-row">
@@ -96,6 +99,21 @@
                                         <button type="submit" class="adda-btn adda-btn--danger adda-btn--sm">Suspend</button>
                                     </form>
                                 @endif
+                            @endif
+
+                            @if ($member->isDeactivated() || $member->isSuspended())
+                                <form method="POST" action="{{ route('admin.users.restore', $member) }}">
+                                    @csrf
+                                    <button type="submit" class="adda-btn adda-btn--sm">Restore account</button>
+                                </form>
+                            @endif
+
+                            @if (auth()->user()->can('warn', $member))
+                                <form method="POST" action="{{ route('moderation.users.warn', $member) }}" class="adda-inline-form" style="margin-top: 0;">
+                                    @csrf
+                                    <input type="text" name="reason" class="adda-input" placeholder="Warning reason" required minlength="3" maxlength="500">
+                                    <button type="submit" class="adda-btn adda-btn--sm">Warn</button>
+                                </form>
                             @endif
                         </div>
                     </article>

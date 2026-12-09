@@ -193,6 +193,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
             Route::post('/moderation/users/{user}/suspend', [ModerationController::class, 'suspendUser'])->name('moderation.users.suspend');
             Route::post('/moderation/users/{user}/unsuspend', [ModerationController::class, 'unsuspendUser'])->name('moderation.users.unsuspend');
+            Route::post('/moderation/users/{user}/warn', [ModerationController::class, 'warnUser'])->name('moderation.users.warn');
         });
     });
 
@@ -204,6 +205,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
         Route::get('/users', [AdminController::class, 'users'])->name('users');
         Route::patch('/users/{user}/role', [AdminController::class, 'updateUserRole'])->name('users.role');
+        Route::post('/users/{user}/restore', [AdminController::class, 'restoreUser'])->name('users.restore');
 
         Route::get('/settings', [AdminController::class, 'settings'])->name('settings');
         Route::put('/settings', [AdminController::class, 'updateSettings'])->name('settings.update');

@@ -1,4 +1,4 @@
-<x-layouts.app title="Moderation">
+<x-layouts.app title="Moderation" :hide-right-rail="true">
     <p class="adda-kicker">{{ config('app.name', 'Adda') }} · Moderation</p>
     <h1 class="adda-headline">Moderation dashboard</h1>
     <p class="adda-subhead">
@@ -59,7 +59,12 @@
                             $target instanceof \App\Models\Comment => $target->post?->thread,
                             default => null,
                         };
-                        $targetAuthor = $target?->author;
+                        $targetAuthor = match (true) {
+                            $target instanceof \App\Models\User => $target,
+                            $target instanceof \App\Models\Group => $target->owner,
+                            $target instanceof \App\Models\Message => $target->sender,
+                            default => $target?->author,
+                        };
                     @endphp
                     <article class="adda-post" id="report-{{ $report->id }}">
                         <header class="adda-post-head">
@@ -67,7 +72,7 @@
                                 <span class="adda-badge {{ $report->status === \App\Enums\ReportStatus::Open ? 'adda-badge--accent' : '' }}">
                                     {{ $report->status->label() }}
                                 </span>
-                                <span>{{ $report->category?->name ?? 'Category' }}</span>
+                                <span>{{ $report->category?->name ?? 'Platform' }}</span>
                                 <span>·</span>
                                 <span>Reported by {{ '@'.($report->reporter?->username ?? 'user') }}</span>
                                 <span>·</span>
@@ -79,6 +84,18 @@
                             @if ($targetThread)
                                 <a href="{{ route('threads.show', $targetThread) }}" class="adda-link">
                                     View thread
+                                </a>
+                            @elseif ($target instanceof \App\Models\Post)
+                                <a href="{{ route('social.posts.show', $target) }}" class="adda-link">
+                                    View post
+                                </a>
+                            @elseif ($target instanceof \App\Models\User)
+                                <a href="{{ route('profiles.show', $target) }}" class="adda-link">
+                                    View user
+                                </a>
+                            @elseif ($target instanceof \App\Models\Group)
+                                <a href="{{ route('groups.show', $target) }}" class="adda-link">
+                                    View group
                                 </a>
                             @endif
                         </header>
@@ -96,8 +113,12 @@
                                 @endif
                                 @if ($target instanceof \App\Models\Thread)
                                     <div>{{ $target->title }}</div>
+                                @elseif ($target instanceof \App\Models\User)
+                                    <div>{{ $target->name }} ({{ '@'.$target->username }})</div>
+                                @elseif ($target instanceof \App\Models\Group)
+                                    <div>{{ $target->name }} — {{ \Illuminate\Support\Str::limit((string) $target->description, 160) }}</div>
                                 @else
-                                    <div>{{ \Illuminate\Support\Str::limit($target->body, 220) }}</div>
+                                    <div>{{ \Illuminate\Support\Str::limit((string) $target->body, 220) }}</div>
                                 @endif
                             </div>
                         @endif
@@ -198,6 +219,14 @@
                                         <button type="submit" class="adda-btn adda-btn--danger adda-btn--sm">
                                             Suspend author
                                         </button>
+                                    </form>
+                                @endif
+
+                                @if (auth()->user()->can('warn', $targetAuthor))
+                                    <form method="POST" action="{{ route('moderation.users.warn', $targetAuthor) }}" class="adda-inline-form" style="margin-top: 0.5rem;">
+                                        @csrf
+                                        <input type="text" name="reason" class="adda-input" placeholder="Warning reason" required minlength="3" maxlength="500">
+                                        <button type="submit" class="adda-btn adda-btn--sm">Warn member</button>
                                     </form>
                                 @endif
                             </div>

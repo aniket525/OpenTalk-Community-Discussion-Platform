@@ -79,4 +79,12 @@ class GroupPolicy
         return $user->isAdmin()
             || $user->isInGroupRole($group, GroupRole::Owner, GroupRole::Admin, GroupRole::Moderator);
     }
+
+    public function report(User $user, Group $group): bool
+    {
+        return ! $user->isSuspended()
+            && $user->hasVerifiedEmail()
+            && $this->discover($user, $group)
+            && $group->owner_id !== $user->id;
+    }
 }

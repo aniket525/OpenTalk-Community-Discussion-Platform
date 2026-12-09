@@ -15,7 +15,7 @@ class ReportController extends Controller
         $type = (string) $request->query('type', '');
         $id = (int) $request->query('id', 0);
 
-        if (! in_array($type, ['thread', 'post', 'comment'], true) || $id <= 0) {
+        if (! in_array($type, ['thread', 'post', 'comment', 'user', 'group', 'message'], true) || $id <= 0) {
             abort(404);
         }
 
@@ -26,6 +26,8 @@ class ReportController extends Controller
             'type' => $type,
             'target' => $resolved['model'],
             'thread' => $resolved['thread'],
+            'label' => $resolved['label'],
+            'backUrl' => $resolved['back_url'],
         ]);
     }
 
@@ -48,8 +50,7 @@ class ReportController extends Controller
             details: $validated['details'] ?? null,
         );
 
-        return redirect()
-            ->route('threads.show', $resolved['thread'])
+        return redirect($resolved['back_url'])
             ->with('status', 'Report submitted. Moderators will review it shortly.');
     }
 }

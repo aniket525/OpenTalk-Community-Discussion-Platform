@@ -11,9 +11,11 @@ use App\Models\Post;
 use App\Models\Report;
 use App\Models\Thread;
 use App\Models\User;
+use App\Models\UserWarning;
 use App\Notifications\AccountSuspendedNotification;
 use App\Notifications\ContentModeratedNotification;
 use App\Notifications\ReportResolvedNotification;
+use App\Notifications\SocialInteractionNotification;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
@@ -278,6 +280,68 @@ class ModerationService
         });
 
         $target->notify(new AccountSuspendedNotification(suspended: false));
+
+        return $target;
+    }
+
+    public function warnUser(User $actor, User $target, string $reason): UserWarning
+    {
+        $cleanReason = trim($reason);
+
+        $warning = DB::transaction(function () use ($actor, $target, $cleanReason): UserWarning {
+            $warning = UserWarning::create([
+                'user_id' => $target->id,
+                'issued_by' => $actor->id,
+                'reason' => $cleanReason,
+            ]);
+
+            $this->recordLog(
+                moderator: $actor,
+                categoryId: null,
+                subject: $target,
+                action: ModerationAction::UserWarned,
+                reason: $cleanReason,
+                metadata: ['warning_id' => $warning->id]
+            );
+
+            return $warning;
+        });
+
+        $target->notify(new SocialInteractionNotification(
+            'warning',
+            $actor->name,
+            $actor->username,
+            'You received an official moderation warning',
+            $cleanReason,
+            route('notifications.index'),
+            ['warning_id' => $warning->id]
+        ));
+
+        return $warning;
+    }
+
+    public function restoreAccount(User $admin, User $target, ?string $reason = null): User
+    {
+        $cleanReason = $reason !== null && trim($reason) !== '' ? trim($reason) : 'Account restored by administrator.';
+
+        DB::transaction(function () use ($admin, $target, $cleanReason): void {
+            $target->forceFill([
+                'is_active' => true,
+                'deactivated_at' => null,
+                'deletion_requested_at' => null,
+                'is_permanently_suspended' => false,
+                'suspended_until' => null,
+                'suspended_reason' => null,
+            ])->save();
+
+            $this->recordLog(
+                moderator: $admin,
+                categoryId: null,
+                subject: $target,
+                action: ModerationAction::AccountRestored,
+                reason: $cleanReason
+            );
+        });
 
         return $target;
     }

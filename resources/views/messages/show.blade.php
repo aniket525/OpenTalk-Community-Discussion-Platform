@@ -48,6 +48,10 @@
                                 @method('DELETE')
                                 <button type="submit" class="adda-btn" style="font-size: 0.78rem; padding: 0.25rem 0.6rem;">Delete</button>
                             </form>
+                        @else
+                            @can('report', $message)
+                                <a href="{{ route('reports.create', ['type' => 'message', 'id' => $message->id]) }}" class="adda-btn" style="font-size: 0.78rem; padding: 0.25rem 0.6rem;">Report</a>
+                            @endcan
                         @endif
                     </li>
                 @endforeach

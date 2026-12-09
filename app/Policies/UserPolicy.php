@@ -42,4 +42,28 @@ class UserPolicy
     {
         return $this->suspend($actor, $target, $category);
     }
+
+    public function warn(User $actor, User $target): bool
+    {
+        if ($actor->isSuspended() || ! $actor->hasVerifiedEmail() || $actor->id === $target->id) {
+            return false;
+        }
+
+        if ($actor->isSuperAdmin()) {
+            return true;
+        }
+
+        if ($actor->isAdmin()) {
+            return ! $target->isAdmin();
+        }
+
+        return $actor->isModerator() && $target->isMember();
+    }
+
+    public function report(User $actor, User $target): bool
+    {
+        return ! $actor->isSuspended()
+            && $actor->hasVerifiedEmail()
+            && $actor->id !== $target->id;
+    }
 }
