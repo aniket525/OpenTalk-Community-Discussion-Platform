@@ -7,7 +7,6 @@ use App\Models\Category;
 use App\Models\Comment;
 use App\Models\Community;
 use App\Models\Group;
-use App\Models\Hashtag;
 use App\Models\Message;
 use App\Models\ModerationLog;
 use App\Models\Post;
@@ -21,6 +20,7 @@ use App\Policies\PostPolicy;
 use App\Policies\ReportPolicy;
 use App\Policies\ThreadPolicy;
 use App\Policies\UserPolicy;
+use App\Services\HashtagService;
 use App\Services\SettingService;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
@@ -79,11 +79,7 @@ class AppServiceProvider extends ServiceProvider
             }
 
             $trendingHashtags = Schema::hasTable('hashtags')
-                ? Hashtag::query()
-                    ->orderByDesc('posts_count')
-                    ->orderByDesc('followers_count')
-                    ->limit(5)
-                    ->get()
+                ? app(HashtagService::class)->trending(5)
                 : collect();
 
             $followedIds = $user && Schema::hasTable('user_followers')

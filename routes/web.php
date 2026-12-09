@@ -4,6 +4,7 @@ use App\Http\Controllers\AccountController;
 use App\Http\Controllers\AdminController;
 use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\CommentController;
+use App\Http\Controllers\HashtagController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\ModerationController;
 use App\Http\Controllers\NotificationController;
@@ -13,6 +14,7 @@ use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\SearchController;
 use App\Http\Controllers\SocialAuthController;
+use App\Http\Controllers\SocialPostController;
 use App\Http\Controllers\ThreadController;
 use Illuminate\Support\Facades\Route;
 
@@ -22,8 +24,32 @@ Route::get('/search', [SearchController::class, 'index'])
     ->middleware('throttle:search')
     ->name('search.index');
 Route::get('/u/{user:username}', [ProfileController::class, 'show'])->name('profiles.show');
+Route::get('/hashtag/{hashtag}', [HashtagController::class, 'show'])->name('hashtags.show');
+Route::get('/feed/posts/{post}', [SocialPostController::class, 'show'])->name('social.posts.show');
 
 Route::middleware(['auth', 'verified', 'not.suspended'])->group(function () {
+    Route::post('/feed/posts', [SocialPostController::class, 'store'])
+        ->middleware('throttle:posting')
+        ->name('social.posts.store');
+    Route::get('/feed/posts/{post}/edit', [SocialPostController::class, 'edit'])->name('social.posts.edit');
+    Route::put('/feed/posts/{post}', [SocialPostController::class, 'update'])->name('social.posts.update');
+    Route::delete('/feed/posts/{post}', [SocialPostController::class, 'destroy'])->name('social.posts.destroy');
+    Route::post('/feed/posts/{post}/reply', [SocialPostController::class, 'reply'])
+        ->middleware('throttle:posting')
+        ->name('social.posts.reply');
+    Route::post('/feed/posts/{post}/like', [SocialPostController::class, 'toggleLike'])
+        ->middleware('throttle:voting')
+        ->name('social.posts.like');
+    Route::post('/feed/posts/{post}/repost', [SocialPostController::class, 'toggleRepost'])
+        ->middleware('throttle:voting')
+        ->name('social.posts.repost');
+    Route::post('/feed/posts/{post}/bookmark', [SocialPostController::class, 'toggleBookmark'])
+        ->middleware('throttle:voting')
+        ->name('social.posts.bookmark');
+
+    Route::post('/hashtag/{hashtag}/follow', [HashtagController::class, 'toggleFollow'])
+        ->middleware('throttle:voting')
+        ->name('hashtags.follow');
     Route::get('/threads/create', [ThreadController::class, 'create'])->name('threads.create');
     Route::post('/threads', [ThreadController::class, 'store'])
         ->middleware('throttle:posting')

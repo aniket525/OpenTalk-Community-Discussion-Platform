@@ -113,5 +113,40 @@ document.addEventListener('click', (event) => {
     const collapseBtn = target.closest('[data-sidebar-collapse]');
     if (collapseBtn) {
         document.body.classList.toggle('adda-sidebar-collapsed');
+        return;
+    }
+
+    const copyBtn = target.closest('[data-copy-link]');
+    if (copyBtn instanceof HTMLElement) {
+        const link = copyBtn.dataset.copyLink;
+        if (link && navigator.clipboard) {
+            navigator.clipboard.writeText(link).then(() => {
+                const orig = copyBtn.textContent;
+                copyBtn.textContent = 'Copied';
+                setTimeout(() => {
+                    copyBtn.textContent = orig;
+                }, 1500);
+            }).catch(() => {});
+        }
+        return;
+    }
+
+    const quoteBtn = target.closest('[data-quote-post-id]');
+    if (quoteBtn instanceof HTMLElement) {
+        const quoteInput = document.getElementById('composer-quoted-post-id');
+        const quoteBanner = document.getElementById('composer-quote-banner');
+        const quoteLabel = document.getElementById('composer-quote-label');
+        const composerBody = document.getElementById('composer-body');
+        if (quoteInput instanceof HTMLInputElement) {
+            quoteInput.value = quoteBtn.dataset.quotePostId || '';
+        }
+        if (quoteBanner && quoteLabel) {
+            quoteLabel.textContent = quoteBtn.dataset.quoteAuthor || 'Post';
+            quoteBanner.hidden = false;
+        }
+        if (composerBody instanceof HTMLTextAreaElement) {
+            composerBody.focus();
+            composerBody.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
     }
 });
