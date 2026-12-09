@@ -84,15 +84,25 @@
 
         <x-post-media-gallery :post="$post" />
 
-        @if ($post->quotedPost && ! $post->quotedPost->is_hidden)
-            <div class="adda-quoted-box">
-                <div class="adda-feed-author-line" style="font-size: 0.85rem; margin-bottom: 0.25rem;">
-                    <strong>{{ $post->quotedPost->author->name }}</strong>
-                    <span class="adda-feed-handle">{{ '@'.$post->quotedPost->author->username }}</span>
+        @if ($post->quotedPost)
+            @if (app(\App\Services\SocialPostService::class)->canViewPost(auth()->user(), $post->quotedPost))
+                <div class="adda-quoted-box">
+                    <div class="adda-feed-author-line" style="font-size: 0.85rem; margin-bottom: 0.25rem;">
+                        <strong>{{ $post->quotedPost->author->name }}</strong>
+                        <span class="adda-feed-handle">{{ '@'.$post->quotedPost->author->username }}</span>
+                    </div>
+                    <a href="{{ $post->quotedPost->thread ? route('threads.show', $post->quotedPost->thread) : route('social.posts.show', $post->quotedPost) }}">
+                        {{ \Illuminate\Support\Str::limit(strip_tags($post->quotedPost->body), 160) }}
+                    </a>
                 </div>
-                <a href="{{ $post->quotedPost->thread ? route('threads.show', $post->quotedPost->thread) : route('social.posts.show', $post->quotedPost) }}">
-                    {{ \Illuminate\Support\Str::limit(strip_tags($post->quotedPost->body), 160) }}
-                </a>
+            @else
+                <div class="adda-quoted-box">
+                    <span class="adda-muted" style="font-size: 0.85rem;">Original post is unavailable.</span>
+                </div>
+            @endif
+        @elseif ($post->quoted_post_id !== null)
+            <div class="adda-quoted-box">
+                <span class="adda-muted" style="font-size: 0.85rem;">Original post is unavailable.</span>
             </div>
         @endif
 

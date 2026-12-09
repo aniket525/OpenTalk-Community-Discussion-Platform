@@ -11,14 +11,23 @@ class PostPolicy
 {
     public function view(?User $user, Post $post): bool
     {
+        if ($post->trashed()) {
+            return false;
+        }
+
         $thread = $post->thread;
 
         if (! $thread) {
             return app(SocialPostService::class)->canViewPost($user, $post);
         }
 
+        $category = $thread->category;
+        if ($thread->trashed() || ! $category || (! $category->is_active && ! ($user?->isAdmin() ?? false))) {
+            return false;
+        }
+
         if ($post->is_hidden || $thread->is_hidden) {
-            return $user !== null && $user->moderatesCategory($thread->category_id);
+            return $user !== null && ! $user->isDeactivated() && $user->moderatesCategory($thread->category_id);
         }
 
         return true;
@@ -26,7 +35,7 @@ class PostPolicy
 
     public function update(User $user, Post $post): bool
     {
-        if ($user->isSuspended()) {
+        if ($user->isDeactivated() || $user->isSuspended() || $post->trashed()) {
             return false;
         }
 
@@ -50,7 +59,7 @@ class PostPolicy
 
     public function delete(User $user, Post $post): bool
     {
-        if ($post->is_opening || $user->isSuspended()) {
+        if ($post->is_opening || $user->isDeactivated() || $user->isSuspended()) {
             return false;
         }
 
@@ -71,16 +80,26 @@ class PostPolicy
 
     public function comment(User $user, Post $post): bool
     {
-        if ($user->isSuspended()) {
+        if ($user->isDeactivated() || $user->isSuspended() || $post->trashed()) {
             return false;
         }
 
         $thread = $post->thread;
         if (! $thread) {
-            return ! $post->is_hidden && $this->view($user, $post);
+            if ($post->is_hidden || ! $this->view($user, $post)) {
+                return false;
+            }
+
+            if ($post->group_id !== null) {
+                $group = $post->group;
+
+                return $group !== null && $user->can('post', $group);
+            }
+
+            return true;
         }
 
-        if ($post->is_hidden || $thread->is_hidden || $thread->is_locked) {
+        if ($thread->trashed() || $post->is_hidden || $thread->is_hidden || $thread->is_locked) {
             return false;
         }
 
@@ -89,7 +108,7 @@ class PostPolicy
 
     public function vote(User $user, Post $post): bool
     {
-        if ($user->isSuspended() || $post->trashed()) {
+        if ($user->isDeactivated() || $user->isSuspended() || $post->trashed()) {
             return false;
         }
 
@@ -107,7 +126,7 @@ class PostPolicy
 
     public function interact(User $user, Post $post): bool
     {
-        if ($user->isSuspended() || $post->trashed() || $post->is_hidden) {
+        if ($user->isDeactivated() || $user->isSuspended() || $post->trashed() || $post->is_hidden) {
             return false;
         }
 
@@ -116,24 +135,25 @@ class PostPolicy
 
     public function moderate(User $user, Post $post): bool
     {
-        $thread = $post->thread;
-
-        if (! $thread) {
-            return ! $user->isSuspended() && ($user->isModerator() || $user->isAdmin());
-        }
-
-        return ! $user->isSuspended()
-            && $user->moderatesCategory($thread->category_id);
-    }
-
-    public function report(User $user, Post $post): bool
-    {
-        if ($user->isSuspended() || $post->is_hidden || $post->trashed() || $user->id === $post->user_id) {
+        if ($user->isDeactivated() || $user->isSuspended()) {
             return false;
         }
 
         $thread = $post->thread;
 
-        return $thread === null || ! $thread->is_hidden;
+        if (! $thread) {
+            return $user->isModerator() || $user->isAdmin();
+        }
+
+        return $user->moderatesCategory($thread->category_id);
+    }
+
+    public function report(User $user, Post $post): bool
+    {
+        if ($user->isDeactivated() || $user->isSuspended() || $post->is_hidden || $post->trashed() || $user->id === $post->user_id) {
+            return false;
+        }
+
+        return $this->view($user, $post);
     }
 }

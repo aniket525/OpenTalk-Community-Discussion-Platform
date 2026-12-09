@@ -14,7 +14,7 @@ use Illuminate\Support\Str;
 
 class SearchService
 {
-    public function search(string $query, ?string $categorySlug = null, int $perPage = 15): LengthAwarePaginator
+    public function search(string $query, ?string $categorySlug = null, int $perPage = 15, ?User $viewer = null): LengthAwarePaginator
     {
         $tokens = $this->tokenize($query);
 
@@ -27,8 +27,38 @@ class SearchService
                     $q->where('slug', $categorySlug);
                 }
             })
+            ->whereHas('author', fn (Builder $u) => $u->where('is_active', true))
             ->with(['category', 'author', 'openingPost'])
             ->withSum(['posts as votes_total' => fn ($q) => $q->where('is_hidden', false)], 'score');
+
+        if ($viewer) {
+            $blockedIds = $viewer->allBlockedUserIds();
+            if (! empty($blockedIds)) {
+                $builder->whereNotIn('user_id', $blockedIds);
+            }
+
+            $followedIds = $viewer->following()
+                ->wherePivot('status', 'accepted')
+                ->pluck('users.id')
+                ->all();
+
+            $builder->where(function (Builder $q) use ($viewer, $followedIds): void {
+                $q->where('user_id', $viewer->id)
+                    ->orWhereDoesntHave('author.privacySettings', fn (Builder $p) => $p
+                        ->where('is_private', true)
+                        ->orWhere('profile_visibility', '!=', 'public')
+                        ->orWhere('activity_visibility', '!=', 'public'));
+
+                if (! empty($followedIds)) {
+                    $q->orWhereIn('user_id', $followedIds);
+                }
+            });
+        } else {
+            $builder->whereDoesntHave('author.privacySettings', fn (Builder $p) => $p
+                ->where('is_private', true)
+                ->orWhere('profile_visibility', '!=', 'public')
+                ->orWhere('activity_visibility', '!=', 'public'));
+        }
 
         foreach ($tokens as $token) {
             $pattern = '%'.$this->escapeLike($token).'%';
@@ -114,7 +144,7 @@ class SearchService
             ->whereDoesntHave('privacySettings', fn (Builder $p) => $p->where('profile_visibility', 'private'));
 
         if ($viewer) {
-            $blockedIds = $viewer->blockedUsers()->pluck('users.id')->all();
+            $blockedIds = $viewer->allBlockedUserIds();
             if (! empty($blockedIds)) {
                 $builder->whereNotIn('id', $blockedIds);
             }

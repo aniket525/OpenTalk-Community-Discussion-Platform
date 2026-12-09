@@ -43,15 +43,26 @@ class SocialPostController extends Controller
 
         $post->load([
             'author.profile',
+            'author.privacySettings',
             'hashtags',
             'media',
             'community',
             'group',
+            'thread.category',
             'quotedPost.author.profile',
+            'quotedPost.author.privacySettings',
+            'quotedPost.group',
+            'quotedPost.community',
+            'quotedPost.thread.category',
         ]);
+
+        $viewer = $request->user();
+        $blockedIds = $viewer ? $viewer->allBlockedUserIds() : [];
 
         $replies = $post->replies()
             ->where('is_hidden', false)
+            ->whereHas('author', fn ($a) => $a->where('is_active', true))
+            ->when(! empty($blockedIds), fn ($q) => $q->whereNotIn('user_id', $blockedIds))
             ->with(['author.profile', 'hashtags', 'media'])
             ->oldest('created_at')
             ->paginate(20);

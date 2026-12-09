@@ -78,7 +78,7 @@ class GroupController extends Controller
             'name' => ['required', 'string', 'min:3', 'max:120'],
             'slug' => ['nullable', 'string', 'max:120', 'alpha_dash:ascii'],
             'description' => ['nullable', 'string', 'max:1000'],
-            'community_id' => ['nullable', 'integer', 'exists:communities,id'],
+            'community_id' => ['nullable', 'integer', Rule::exists('communities', 'id')->where('is_active', true)],
             'visibility' => ['required', Rule::in(GroupVisibility::values())],
             'join_policy' => ['nullable', Rule::in(['open', 'approval', 'invite_only'])],
             'initial_rule' => ['nullable', 'string', 'max:140'],
@@ -200,7 +200,7 @@ class GroupController extends Controller
         $validated = $request->validate([
             'name' => ['required', 'string', 'min:3', 'max:120'],
             'description' => ['nullable', 'string', 'max:1000'],
-            'community_id' => ['nullable', 'integer', 'exists:communities,id'],
+            'community_id' => ['nullable', 'integer', Rule::exists('communities', 'id')->where('is_active', true)],
             'visibility' => ['required', Rule::in(GroupVisibility::values())],
             'join_policy' => ['nullable', Rule::in(['open', 'approval', 'invite_only'])],
             'avatar' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp', 'max:2048'],

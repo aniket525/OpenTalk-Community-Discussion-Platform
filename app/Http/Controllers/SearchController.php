@@ -31,7 +31,7 @@ class SearchController extends Controller
                 'hashtags' => $searchService->searchHashtags($query, 15),
                 'communities' => $searchService->searchCommunities($query, 15),
                 'groups' => $searchService->searchGroups($query, $viewer, 15),
-                default => $searchService->search($query, $categorySlug, $settingService->threadsPerPage()),
+                default => $searchService->search($query, $categorySlug, $settingService->threadsPerPage(), $viewer),
             };
         }
 

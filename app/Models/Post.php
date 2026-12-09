@@ -31,7 +31,6 @@ class Post extends Model
         'body',
         'is_opening',
         'visibility',
-        'is_pinned',
         'edited_at',
     ];
 

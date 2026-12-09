@@ -27,6 +27,10 @@ class SocialPostService
      */
     public function createPost(User $author, array $data, array $files = []): Post
     {
+        if ($author->isDeactivated() || $author->isSuspended()) {
+            throw ValidationException::withMessages(['body' => 'Your account is not permitted to publish posts right now.']);
+        }
+
         return DB::transaction(function () use ($author, $data, $files): Post {
             $communityId = ! empty($data['community_id']) ? (int) $data['community_id'] : null;
             $groupId = ! empty($data['group_id']) ? (int) $data['group_id'] : null;
@@ -37,38 +41,73 @@ class SocialPostService
                 ? (string) ($data['visibility'] ?? 'public')
                 : 'public';
 
+            $parentPost = null;
+            if ($parentId !== null) {
+                $parentPost = Post::query()
+                    ->with(['thread.category', 'group', 'community', 'author.privacySettings'])
+                    ->where('is_hidden', false)
+                    ->find($parentId);
+
+                if (
+                    ! $parentPost
+                    || $parentPost->trashed()
+                    || $parentPost->thread_id !== null
+                    || ! $this->canViewPost($author, $parentPost)
+                ) {
+                    throw ValidationException::withMessages(['parent_id' => 'Parent post is unavailable.']);
+                }
+
+                if ($groupId !== null && (int) $parentPost->group_id !== $groupId) {
+                    throw ValidationException::withMessages(['group_id' => 'Reply group does not match the parent post.']);
+                }
+
+                if ($communityId !== null && (int) $parentPost->community_id !== $communityId) {
+                    throw ValidationException::withMessages(['community_id' => 'Reply community does not match the parent post.']);
+                }
+
+                $communityId ??= $parentPost->community_id;
+                $groupId ??= $parentPost->group_id;
+
+                if ($parentPost->visibility === 'followers' && $groupId === null) {
+                    $visibility = 'followers';
+                }
+            }
+
             if ($communityId !== null) {
                 $community = Community::query()->where('is_active', true)->find($communityId);
                 if (! $community) {
                     throw ValidationException::withMessages(['community_id' => 'Selected community is unavailable.']);
                 }
+                if ($groupId === null && $visibility !== 'followers') {
+                    $visibility = 'community';
+                }
+            } elseif ($visibility === 'community') {
+                throw ValidationException::withMessages(['community_id' => 'A community post must target an active community.']);
             }
 
             if ($groupId !== null) {
                 $group = Group::query()->find($groupId);
-                $member = $group?->memberRecord($author);
-                if (! $group || $group->is_archived || ! $member || $member->status === 'banned' || $member->isRestricted()) {
+                if (! $group || $group->is_archived || ! $author->can('post', $group)) {
                     throw ValidationException::withMessages(['group_id' => 'You cannot post in this group right now.']);
                 }
                 $visibility = 'group';
-            }
-
-            $parentPost = null;
-            if ($parentId !== null) {
-                $parentPost = Post::query()->where('is_hidden', false)->find($parentId);
-                if (! $parentPost) {
-                    throw ValidationException::withMessages(['parent_id' => 'Parent post is unavailable.']);
-                }
-                $communityId ??= $parentPost->community_id;
-                $groupId ??= $parentPost->group_id;
-                if ($groupId !== null) {
-                    $visibility = 'group';
-                }
+            } elseif ($visibility === 'group') {
+                throw ValidationException::withMessages(['group_id' => 'A group post must target a valid group.']);
             }
 
             if ($quotedPostId !== null) {
-                $quoted = Post::query()->where('is_hidden', false)->find($quotedPostId);
-                if (! $quoted || $quoted->visibility === 'group') {
+                $quoted = Post::query()
+                    ->with(['thread.category', 'group', 'community', 'author.privacySettings'])
+                    ->where('is_hidden', false)
+                    ->find($quotedPostId);
+
+                if (
+                    ! $quoted
+                    || $quoted->trashed()
+                    || $quoted->visibility === 'group'
+                    || $quoted->group_id !== null
+                    || ! $this->canViewPost($author, $quoted)
+                ) {
                     throw ValidationException::withMessages(['quoted_post_id' => 'Quoted post cannot be referenced.']);
                 }
             }
@@ -90,15 +129,17 @@ class SocialPostService
 
             if ($parentPost !== null) {
                 $parentPost->increment('comments_count');
-                $this->notifyUnique(
-                    $parentPost->author,
-                    $author,
-                    'reply',
-                    "{$author->name} replied to your post",
-                    Str::limit($post->body, 140),
-                    route('social.posts.show', $parentPost),
-                    ['post_id' => $parentPost->id, 'reply_id' => $post->id]
-                );
+                if ($parentPost->author && $this->canViewPost($parentPost->author, $post)) {
+                    $this->notifyUnique(
+                        $parentPost->author,
+                        $author,
+                        'reply',
+                        "{$author->name} replied to your post",
+                        Str::limit($post->body, 140),
+                        route('social.posts.show', $parentPost),
+                        ['post_id' => $parentPost->id, 'reply_id' => $post->id]
+                    );
+                }
             }
 
             if ($communityId !== null && $parentPost === null) {
@@ -252,24 +293,42 @@ class SocialPostService
             return false;
         }
 
+        if ($viewer && $viewer->isDeactivated()) {
+            return false;
+        }
+
         if ($post->thread_id !== null) {
-            return $viewer?->can('view', $post) ?? (! $post->is_hidden && ! $post->thread?->is_hidden && $post->thread?->category?->is_active);
+            $post->loadMissing(['thread.category', 'author']);
+            $thread = $post->thread;
+            if (! $thread || $thread->trashed()) {
+                return false;
+            }
+
+            $category = $thread->category;
+            if (! $category || (! $category->is_active && ! ($viewer?->isAdmin() ?? false))) {
+                return false;
+            }
+
+            if ($post->is_hidden || $thread->is_hidden) {
+                return $viewer !== null && $viewer->moderatesCategory($thread->category_id);
+            }
+
+            if ($post->author && ($post->author->isDeactivated() || ($viewer && $post->author->hasBlockRelationshipWith($viewer)))) {
+                return false;
+            }
+
+            return true;
         }
 
         if ($post->is_hidden) {
             return $viewer !== null && ($viewer->isModerator() || $viewer->isAdmin());
         }
 
-        if ($post->group_id !== null) {
-            $group = $post->group;
-            if (! $group) {
-                return false;
+        if ($post->parent_id !== null) {
+            $post->loadMissing('parent');
+            if (! $post->parent || $post->parent->trashed() || $post->parent->is_hidden) {
+                return $viewer !== null && ($viewer->isModerator() || $viewer->isAdmin());
             }
-            if ($group->visibility === GroupVisibility::Public) {
-                return true;
-            }
-
-            return $viewer !== null && ($viewer->isAdmin() || $group->hasActiveMember($viewer));
         }
 
         $author = $post->author;
@@ -277,8 +336,28 @@ class SocialPostService
             return false;
         }
 
-        if ($viewer && ($author->hasBlocked($viewer) || $viewer->hasBlocked($author))) {
+        if ($viewer && $author->hasBlockRelationshipWith($viewer)) {
             return false;
+        }
+
+        if ($post->community_id !== null) {
+            $post->loadMissing('community');
+            if (! $post->community || (! $post->community->is_active && ! ($viewer?->isAdmin() ?? false))) {
+                return false;
+            }
+        }
+
+        if ($post->group_id !== null) {
+            $post->loadMissing('group');
+            $group = $post->group;
+            if (! $group || $group->trashed()) {
+                return false;
+            }
+            if ($group->visibility === GroupVisibility::Public) {
+                return true;
+            }
+
+            return $viewer !== null && ($viewer->isAdmin() || $group->hasActiveMember($viewer));
         }
 
         $privacy = $author->privacySettings;
@@ -314,6 +393,10 @@ class SocialPostService
             ->get();
 
         foreach ($recipients as $recipient) {
+            if ($recipient->isDeactivated() || ! $this->canViewPost($recipient, $post)) {
+                continue;
+            }
+
             $this->notifyUnique(
                 $recipient,
                 $author,
@@ -331,11 +414,11 @@ class SocialPostService
      */
     private function notifyUnique(?User $recipient, User $actor, string $type, string $title, string $excerpt, string $url, array $meta = []): void
     {
-        if (! $recipient || $recipient->id === $actor->id) {
+        if (! $recipient || $recipient->id === $actor->id || $recipient->isDeactivated()) {
             return;
         }
 
-        if ($recipient->hasBlocked($actor) || $actor->hasBlocked($recipient)) {
+        if ($recipient->hasBlockRelationshipWith($actor)) {
             return;
         }
 

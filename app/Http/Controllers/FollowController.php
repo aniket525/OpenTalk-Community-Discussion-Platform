@@ -31,6 +31,7 @@ class FollowController extends Controller
 
     public function followers(Request $request, User $user): View
     {
+        abort_if($user->isDeactivated() && ! $request->user()?->isAdmin(), 404);
         abort_unless($this->profiles->canViewFullProfile($request->user(), $user), 403, 'Followers list is private.');
 
         $list = $user->followers()
@@ -48,6 +49,7 @@ class FollowController extends Controller
 
     public function following(Request $request, User $user): View
     {
+        abort_if($user->isDeactivated() && ! $request->user()?->isAdmin(), 404);
         abort_unless($this->profiles->canViewFullProfile($request->user(), $user), 403, 'Following list is private.');
 
         $list = $user->following()

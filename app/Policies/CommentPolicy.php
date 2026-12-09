@@ -9,15 +9,23 @@ class CommentPolicy
 {
     public function view(?User $user, Comment $comment): bool
     {
+        if ($comment->trashed()) {
+            return false;
+        }
+
         $post = $comment->post;
         $thread = $post?->thread;
 
-        if (! $post || ! $thread) {
+        if (! $post || ! $thread || $post->trashed() || $thread->trashed()) {
+            return false;
+        }
+
+        if (! $thread->category?->is_active && ! ($user?->isAdmin() ?? false)) {
             return false;
         }
 
         if ($comment->is_hidden || $post->is_hidden || $thread->is_hidden) {
-            return $user !== null && $user->moderatesCategory($thread->category_id);
+            return $user !== null && ! $user->isDeactivated() && $user->moderatesCategory($thread->category_id);
         }
 
         return true;
@@ -25,18 +33,19 @@ class CommentPolicy
 
     public function update(User $user, Comment $comment): bool
     {
-        if ($user->isSuspended()) {
+        if ($user->isDeactivated() || $user->isSuspended() || $comment->trashed()) {
             return false;
         }
 
-        $thread = $comment->post?->thread;
-        if (! $thread) {
+        $post = $comment->post;
+        $thread = $post?->thread;
+        if (! $post || ! $thread || $post->trashed() || $thread->trashed()) {
             return false;
         }
 
         $isCategoryMod = $user->moderatesCategory($thread->category_id);
 
-        if (($comment->is_hidden || $thread->is_locked) && ! $isCategoryMod) {
+        if (($comment->is_hidden || $post->is_hidden || $thread->is_hidden || $thread->is_locked) && ! $isCategoryMod) {
             return false;
         }
 
@@ -45,12 +54,13 @@ class CommentPolicy
 
     public function delete(User $user, Comment $comment): bool
     {
-        if ($user->isSuspended()) {
+        if ($user->isDeactivated() || $user->isSuspended() || $comment->trashed()) {
             return false;
         }
 
-        $thread = $comment->post?->thread;
-        if (! $thread) {
+        $post = $comment->post;
+        $thread = $post?->thread;
+        if (! $post || ! $thread || $post->trashed() || $thread->trashed()) {
             return false;
         }
 
@@ -61,23 +71,20 @@ class CommentPolicy
     {
         $thread = $comment->post?->thread;
 
-        return ! $user->isSuspended()
+        return ! $user->isDeactivated()
+            && ! $user->isSuspended()
             && $thread !== null
             && $user->moderatesCategory($thread->category_id);
     }
 
     public function report(User $user, Comment $comment): bool
     {
-        $post = $comment->post;
-        $thread = $post?->thread;
-
-        return ! $user->isSuspended()
+        return ! $user->isDeactivated()
+            && ! $user->isSuspended()
+            && $this->view($user, $comment)
             && ! $comment->is_hidden
-            && ! $comment->trashed()
-            && $post !== null
-            && ! $post->is_hidden
-            && $thread !== null
-            && ! $thread->is_hidden
+            && ! $comment->post?->is_hidden
+            && ! $comment->post?->thread?->is_hidden
             && $user->id !== $comment->user_id;
     }
 }

@@ -15,6 +15,15 @@ class ThreadPolicy
 
     public function view(?User $user, Thread $thread): bool
     {
+        if ($thread->trashed()) {
+            return false;
+        }
+
+        if ($user && $user->isDeactivated()) {
+            return false;
+        }
+
+        $thread->loadMissing(['category', 'author']);
         $category = $thread->category;
 
         if (! $category || (! $category->is_active && ! ($user?->isAdmin() ?? false))) {
@@ -25,12 +34,23 @@ class ThreadPolicy
             return $user !== null && $user->moderatesCategory($thread->category_id);
         }
 
+        $author = $thread->author;
+        if ($author) {
+            if ($author->isDeactivated() && ! ($user?->isAdmin() ?? false)) {
+                return false;
+            }
+
+            if ($user && $author->hasBlockRelationshipWith($user)) {
+                return false;
+            }
+        }
+
         return true;
     }
 
     public function create(User $user, ?Category $category = null): bool
     {
-        if ($user->isSuspended()) {
+        if ($user->isDeactivated() || $user->isSuspended()) {
             return false;
         }
 
@@ -43,7 +63,7 @@ class ThreadPolicy
 
     public function update(User $user, Thread $thread): bool
     {
-        if ($user->isSuspended()) {
+        if ($user->isDeactivated() || $user->isSuspended() || $thread->trashed()) {
             return false;
         }
 
@@ -62,7 +82,7 @@ class ThreadPolicy
 
     public function delete(User $user, Thread $thread): bool
     {
-        if ($user->isSuspended()) {
+        if ($user->isDeactivated() || $user->isSuspended() || $thread->trashed()) {
             return false;
         }
 
@@ -71,7 +91,7 @@ class ThreadPolicy
 
     public function reply(User $user, Thread $thread): bool
     {
-        if ($user->isSuspended()) {
+        if ($user->isDeactivated() || $user->isSuspended() || $thread->trashed()) {
             return false;
         }
 
@@ -84,15 +104,16 @@ class ThreadPolicy
 
     public function moderate(User $user, Thread $thread): bool
     {
-        return ! $user->isSuspended()
+        return ! $user->isDeactivated()
+            && ! $user->isSuspended()
             && $user->moderatesCategory($thread->category_id);
     }
 
     public function report(User $user, Thread $thread): bool
     {
-        return ! $user->isSuspended()
-            && ! $thread->is_hidden
-            && ! $thread->trashed()
+        return ! $user->isDeactivated()
+            && ! $user->isSuspended()
+            && $this->view($user, $thread)
             && $user->id !== $thread->user_id;
     }
 }

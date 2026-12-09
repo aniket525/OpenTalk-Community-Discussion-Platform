@@ -259,6 +259,32 @@ class User extends Authenticatable
             ->withPivot('created_at');
     }
 
+    public function blockedByUsers(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'blocked_users', 'blocked_user_id', 'user_id')
+            ->withPivot('created_at');
+    }
+
+    public function hasBlockRelationshipWith(?User $other): bool
+    {
+        if (! $other || $other->id === $this->id) {
+            return false;
+        }
+
+        return $this->hasBlocked($other) || $other->hasBlocked($this);
+    }
+
+    /**
+     * @return list<int>
+     */
+    public function allBlockedUserIds(): array
+    {
+        $outgoing = $this->blockedUsers()->pluck('users.id')->all();
+        $incoming = $this->blockedByUsers()->pluck('users.id')->all();
+
+        return array_values(array_unique(array_map('intval', array_merge($outgoing, $incoming))));
+    }
+
     public function communities(): BelongsToMany
     {
         return $this->belongsToMany(Community::class, 'community_members')

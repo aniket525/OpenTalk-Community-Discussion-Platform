@@ -2,9 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\GroupVisibility;
 use App\Enums\ProfileRoleKey;
 use App\Http\Requests\UpdateProfileRequest;
 use App\Models\User;
+use App\Services\FeedService;
 use App\Services\ProfileService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
@@ -18,6 +20,7 @@ class ProfileController extends Controller
     public function show(Request $request, User $user): View
     {
         $viewer = $request->user();
+        abort_if($user->isDeactivated() && ! $viewer?->isAdmin(), 404);
         $user->load(['profile', 'profileRoles', 'skills', 'interests', 'privacySettings', 'followedHashtags']);
 
         $activeTab = in_array($request->query('tab'), ['posts', 'replies', 'media', 'likes', 'communities'], true)
@@ -35,6 +38,15 @@ class ProfileController extends Controller
             ->where('is_hidden', false)
             ->whereHas('category', fn (Builder $q) => $q->where('is_active', true));
 
+        $canSeeFollowersPosts = $viewer && (
+            $viewer->id === $user->id
+            || $viewer->isAdmin()
+            || $user->followers()->where('users.id', $viewer->id)->wherePivot('status', 'accepted')->exists()
+        );
+        $visibleGroupIds = $viewer
+            ? $viewer->groups()->wherePivot('status', 'active')->pluck('groups.id')->all()
+            : [];
+
         $visiblePostsBase = $user->posts()
             ->where('is_hidden', false)
             ->where(function (Builder $query): void {
@@ -42,6 +54,25 @@ class ProfileController extends Controller
                     ->orWhereHas('thread', function (Builder $t): void {
                         $t->where('is_hidden', false)
                             ->whereHas('category', fn (Builder $c) => $c->where('is_active', true));
+                    });
+            })
+            ->where(function (Builder $query): void {
+                $query->whereNull('community_id')
+                    ->orWhereHas('community', fn (Builder $c) => $c->where('is_active', true));
+            })
+            ->when(! $canSeeFollowersPosts, fn (Builder $q) => $q->where('visibility', '!=', 'followers'))
+            ->where(function (Builder $query) use ($viewer, $visibleGroupIds): void {
+                $query->whereNull('group_id')
+                    ->orWhereHas('group', function (Builder $g) use ($viewer, $visibleGroupIds): void {
+                        $g->where('is_archived', false);
+                        if (! $viewer?->isAdmin()) {
+                            $g->where(function (Builder $vis) use ($visibleGroupIds): void {
+                                $vis->where('visibility', GroupVisibility::Public->value);
+                                if (! empty($visibleGroupIds)) {
+                                    $vis->orWhereIn('id', $visibleGroupIds);
+                                }
+                            });
+                        }
                     });
             });
 
@@ -64,7 +95,19 @@ class ProfileController extends Controller
                 ->where(function (Builder $q): void {
                     $q->whereNull('thread_id')->orWhere('is_opening', true);
                 })
-                ->with(['author.profile', 'hashtags', 'media', 'community', 'group', 'thread.category', 'quotedPost.author.profile'])
+                ->with([
+                    'author.profile',
+                    'hashtags',
+                    'media',
+                    'community',
+                    'group',
+                    'thread.category',
+                    'quotedPost.author.profile',
+                    'quotedPost.author.privacySettings',
+                    'quotedPost.group',
+                    'quotedPost.community',
+                    'quotedPost.thread.category',
+                ])
                 ->latest('created_at')
                 ->paginate(12, ['*'], 'posts_page')
                 ->withQueryString()
@@ -92,10 +135,22 @@ class ProfileController extends Controller
             : collect();
 
         $likedPosts = $canViewLikes
-            ? $user->likedPosts()
-                ->where('posts.is_hidden', false)
-                ->with(['author.profile', 'hashtags', 'media', 'thread'])
-                ->orderByDesc('post_likes.created_at')
+            ? app(FeedService::class)->baseVisibleQuery($viewer)
+                ->whereHas('likes', fn (Builder $q) => $q->where('user_id', $user->id))
+                ->with([
+                    'author.profile',
+                    'hashtags',
+                    'media',
+                    'community',
+                    'group',
+                    'thread.category',
+                    'quotedPost.author.profile',
+                    'quotedPost.author.privacySettings',
+                    'quotedPost.group',
+                    'quotedPost.community',
+                    'quotedPost.thread.category',
+                ])
+                ->latest('posts.created_at')
                 ->paginate(10, ['*'], 'likes_page')
                 ->withQueryString()
             : collect();

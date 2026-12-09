@@ -79,38 +79,61 @@ class GroupService
      */
     public function updateGroup(Group $group, array $data, ?UploadedFile $avatar = null, ?UploadedFile $cover = null): Group
     {
-        return DB::transaction(function () use ($group, $data, $avatar, $cover): Group {
-            if ($avatar) {
-                $stored = $this->media->storeImage($avatar, 'groups', 2048, 'avatar');
-                $this->media->deletePath($group->avatar_path);
-                $group->avatar_path = $stored['path'];
+        $oldPathsToDelete = [];
+        $newlyStoredPaths = [];
+
+        try {
+            $updated = DB::transaction(function () use ($group, $data, $avatar, $cover, &$oldPathsToDelete, &$newlyStoredPaths): Group {
+                if ($avatar) {
+                    $stored = $this->media->storeImage($avatar, 'groups', 2048, 'avatar');
+                    $newlyStoredPaths[] = $stored['path'];
+                    if ($group->avatar_path && $group->avatar_path !== $stored['path']) {
+                        $oldPathsToDelete[] = $group->avatar_path;
+                    }
+                    $group->avatar_path = $stored['path'];
+                }
+
+                if ($cover) {
+                    $stored = $this->media->storeImage($cover, 'groups', 4096, 'cover');
+                    $newlyStoredPaths[] = $stored['path'];
+                    if ($group->cover_path && $group->cover_path !== $stored['path']) {
+                        $oldPathsToDelete[] = $group->cover_path;
+                    }
+                    $group->cover_path = $stored['path'];
+                }
+
+                $visibility = isset($data['visibility']) ? GroupVisibility::from($data['visibility']) : $group->visibility;
+                $joinPolicy = $visibility === GroupVisibility::Hidden
+                    ? 'invite_only'
+                    : ($visibility === GroupVisibility::Private ? 'approval' : ($data['join_policy'] ?? $group->join_policy));
+
+                $group->fill([
+                    'name' => trim((string) ($data['name'] ?? $group->name)),
+                    'description' => array_key_exists('description', $data)
+                        ? (trim((string) $data['description']) ?: null)
+                        : $group->description,
+                    'community_id' => array_key_exists('community_id', $data)
+                        ? (! empty($data['community_id']) ? (int) $data['community_id'] : null)
+                        : $group->community_id,
+                    'visibility' => $visibility,
+                    'join_policy' => $joinPolicy,
+                ])->save();
+
+                return $group;
+            });
+        } catch (\Throwable $e) {
+            foreach (array_unique($newlyStoredPaths) as $orphanPath) {
+                $this->media->deletePath($orphanPath);
             }
 
-            if ($cover) {
-                $stored = $this->media->storeImage($cover, 'groups', 4096, 'cover');
-                $this->media->deletePath($group->cover_path);
-                $group->cover_path = $stored['path'];
-            }
+            throw $e;
+        }
 
-            $visibility = isset($data['visibility']) ? GroupVisibility::from($data['visibility']) : $group->visibility;
-            $joinPolicy = $visibility === GroupVisibility::Hidden
-                ? 'invite_only'
-                : ($visibility === GroupVisibility::Private ? 'approval' : ($data['join_policy'] ?? $group->join_policy));
+        foreach (array_unique($oldPathsToDelete) as $oldPath) {
+            $this->media->deletePath($oldPath);
+        }
 
-            $group->fill([
-                'name' => trim((string) ($data['name'] ?? $group->name)),
-                'description' => array_key_exists('description', $data)
-                    ? (trim((string) $data['description']) ?: null)
-                    : $group->description,
-                'community_id' => array_key_exists('community_id', $data)
-                    ? (! empty($data['community_id']) ? (int) $data['community_id'] : null)
-                    : $group->community_id,
-                'visibility' => $visibility,
-                'join_policy' => $joinPolicy,
-            ])->save();
-
-            return $group;
-        });
+        return $updated;
     }
 
     /**
@@ -211,6 +234,15 @@ class GroupService
 
     public function inviteUser(User $actor, Group $group, User $invitee): GroupInvitation
     {
+        if ($invitee->isDeactivated() || $invitee->hasBlockRelationshipWith($actor)) {
+            throw ValidationException::withMessages(['username' => 'This user cannot be invited.']);
+        }
+
+        $existingMember = $group->memberRecord($invitee);
+        if ($existingMember?->status === 'banned') {
+            throw ValidationException::withMessages(['username' => 'Banned users cannot be invited to this group.']);
+        }
+
         if ($group->hasActiveMember($invitee)) {
             throw ValidationException::withMessages(['username' => 'This user is already a group member.']);
         }
@@ -237,8 +269,14 @@ class GroupService
 
     public function respondInvitation(User $invitee, GroupInvitation $invitation, bool $accept): void
     {
-        if ($invitation->invitee_id !== $invitee->id || $invitation->status !== 'pending') {
+        if ($invitee->isDeactivated() || $invitation->invitee_id !== $invitee->id || $invitation->status !== 'pending') {
             throw ValidationException::withMessages(['invitation' => 'This invitation is no longer valid.']);
+        }
+
+        $group = $invitation->group;
+        $existingMember = $group?->memberRecord($invitee);
+        if ($existingMember && $existingMember->status === 'banned') {
+            throw ValidationException::withMessages(['invitation' => 'You cannot join this group.']);
         }
 
         DB::transaction(function () use ($invitee, $invitation, $accept): void {
@@ -265,8 +303,10 @@ class GroupService
         }
 
         $actorRole = $group->roleFor($actor);
-        if (! $actor->isAdmin() && $actorRole !== GroupRole::Owner && $nextRole === GroupRole::Admin) {
-            throw ValidationException::withMessages(['role' => 'Only the group owner can assign Group Admins.']);
+        $targetRole = $group->roleFor($target);
+
+        if (! $actor->isAdmin() && $actorRole !== GroupRole::Owner && ($nextRole === GroupRole::Admin || $targetRole === GroupRole::Admin)) {
+            throw ValidationException::withMessages(['role' => 'Only the group owner can assign or modify Group Admins.']);
         }
 
         $membership = $group->memberRecord($target);

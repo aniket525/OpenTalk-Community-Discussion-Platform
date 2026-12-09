@@ -88,6 +88,9 @@ class AppServiceProvider extends ServiceProvider
             $followedIds = $user && Schema::hasTable('user_followers')
                 ? $user->following()->pluck('users.id')->all()
                 : [];
+            $blockedIds = $user && Schema::hasTable('blocked_users')
+                ? $user->allBlockedUserIds()
+                : [];
 
             $suggestedUsers = User::query()
                 ->with('profile')
@@ -96,6 +99,7 @@ class AppServiceProvider extends ServiceProvider
                 ->whereDoesntHave('privacySettings', fn ($q) => $q->where('profile_visibility', 'private'))
                 ->when($user, fn ($q) => $q->whereKeyNot($user->id))
                 ->when(! empty($followedIds), fn ($q) => $q->whereNotIn('id', $followedIds))
+                ->when(! empty($blockedIds), fn ($q) => $q->whereNotIn('id', $blockedIds))
                 ->latest('created_at')
                 ->limit(3)
                 ->get();
@@ -122,7 +126,9 @@ class AppServiceProvider extends ServiceProvider
                 ->with(['category', 'author'])
                 ->where('is_hidden', false)
                 ->whereHas('category', fn ($q) => $q->where('is_active', true))
+                ->whereHas('author', fn ($q) => $q->where('is_active', true))
                 ->whereDoesntHave('author.privacySettings', fn ($q) => $q->where('is_private', true)->orWhere('profile_visibility', '!=', 'public'))
+                ->when(! empty($blockedIds), fn ($q) => $q->whereNotIn('user_id', $blockedIds))
                 ->orderByDesc('is_pinned')
                 ->orderByDesc('last_posted_at')
                 ->limit(4)

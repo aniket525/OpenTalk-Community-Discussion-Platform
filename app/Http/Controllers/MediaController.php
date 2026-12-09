@@ -17,6 +17,7 @@ class MediaController extends Controller
             'post.thread.category',
             'post.author.privacySettings',
             'post.group',
+            'post.community',
         ]);
 
         $post = $postMedia->post;

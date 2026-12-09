@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Post;
 use App\Models\Thread;
 use App\Models\User;
 use Illuminate\Contracts\View\View;
@@ -41,10 +42,32 @@ class NotificationController extends Controller
                 $url = route('threads.show', $thread);
 
                 if ($postId) {
+                    $post = Post::query()->with(['thread.category', 'group', 'community', 'author.privacySettings'])->find($postId);
+                    if (! $post || ! Gate::forUser($request->user())->allows('view', $post)) {
+                        return redirect()
+                            ->route('notifications.index')
+                            ->with('error', 'The referenced discussion is no longer available.');
+                    }
                     $url .= '#post-'.$postId;
                 }
 
                 return redirect($url);
+            }
+
+            return redirect()
+                ->route('notifications.index')
+                ->with('error', 'The referenced discussion is no longer available.');
+        }
+
+        if ($postId) {
+            $post = Post::query()
+                ->with(['thread.category', 'group', 'community', 'author.privacySettings'])
+                ->find($postId);
+
+            if (! $post || ! Gate::forUser($request->user())->allows('view', $post)) {
+                return redirect()
+                    ->route('notifications.index')
+                    ->with('error', 'The referenced discussion is no longer available.');
             }
         }
 

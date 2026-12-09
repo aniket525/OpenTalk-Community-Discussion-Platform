@@ -85,10 +85,18 @@ class FeedService
                 'community',
                 'group',
                 'quotedPost.author.profile',
+                'quotedPost.author.privacySettings',
+                'quotedPost.group',
+                'quotedPost.community',
+                'quotedPost.thread.category',
                 'thread.category',
             ])
             ->where('posts.is_hidden', false)
             ->whereNull('posts.parent_id')
+            ->where(function (Builder $cq): void {
+                $cq->whereNull('posts.community_id')
+                    ->orWhereHas('community', fn (Builder $c) => $c->where('is_active', true));
+            })
             ->where(function (Builder $q): void {
                 // Include standalone social posts and thread opening posts
                 $q->whereNull('posts.thread_id')
@@ -101,7 +109,7 @@ class FeedService
             ->whereHas('author', fn (Builder $u) => $u->where('is_active', true));
 
         if ($viewer) {
-            $blockedIds = $viewer->blockedUsers()->pluck('users.id')->all();
+            $blockedIds = $viewer->allBlockedUserIds();
             if (! empty($blockedIds)) {
                 $query->whereNotIn('posts.user_id', $blockedIds);
             }

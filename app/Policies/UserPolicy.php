@@ -14,7 +14,7 @@ class UserPolicy
 
     public function update(User $actor, User $target): bool
     {
-        return $actor->id === $target->id;
+        return ! $actor->isDeactivated() && $actor->id === $target->id;
     }
 
     public function suspend(User $actor, User $target, ?Category $category = null): bool
@@ -62,7 +62,9 @@ class UserPolicy
 
     public function report(User $actor, User $target): bool
     {
-        return ! $actor->isSuspended()
+        return ! $actor->isDeactivated()
+            && ! $target->isDeactivated()
+            && ! $actor->isSuspended()
             && $actor->id !== $target->id;
     }
 }
