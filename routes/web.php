@@ -4,6 +4,8 @@ use App\Http\Controllers\AccountController;
 use App\Http\Controllers\AdminController;
 use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\CommentController;
+use App\Http\Controllers\ExploreController;
+use App\Http\Controllers\FollowController;
 use App\Http\Controllers\HashtagController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\ModerationController;
@@ -20,14 +22,23 @@ use Illuminate\Support\Facades\Route;
 
 Route::get('/', [HomeController::class, 'index'])->name('home');
 Route::get('/categories/{category:slug}', [CategoryController::class, 'show'])->name('categories.show');
+Route::get('/explore', [ExploreController::class, 'index'])->name('explore.index');
 Route::get('/search', [SearchController::class, 'index'])
     ->middleware('throttle:search')
     ->name('search.index');
 Route::get('/u/{user:username}', [ProfileController::class, 'show'])->name('profiles.show');
+Route::get('/u/{user:username}/followers', [FollowController::class, 'followers'])->name('follows.followers');
+Route::get('/u/{user:username}/following', [FollowController::class, 'following'])->name('follows.following');
 Route::get('/hashtag/{hashtag}', [HashtagController::class, 'show'])->name('hashtags.show');
 Route::get('/feed/posts/{post}', [SocialPostController::class, 'show'])->name('social.posts.show');
 
 Route::middleware(['auth', 'verified', 'not.suspended'])->group(function () {
+    Route::post('/u/{user:username}/follow', [FollowController::class, 'toggle'])
+        ->middleware('throttle:voting')
+        ->name('follows.toggle');
+    Route::get('/follows/requests', [FollowController::class, 'requests'])->name('follows.requests');
+    Route::post('/follows/requests/{follower}/approve', [FollowController::class, 'approve'])->name('follows.approve');
+    Route::post('/follows/requests/{follower}/reject', [FollowController::class, 'reject'])->name('follows.reject');
     Route::post('/feed/posts', [SocialPostController::class, 'store'])
         ->middleware('throttle:posting')
         ->name('social.posts.store');

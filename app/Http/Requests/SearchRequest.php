@@ -29,6 +29,7 @@ class SearchRequest extends FormRequest
         return [
             'q' => ['nullable', 'string', 'min:2', 'max:100'],
             'category' => ['nullable', 'string', 'max:160'],
+            'type' => ['nullable', 'string', 'in:threads,posts,users,hashtags,communities,groups'],
         ];
     }
 

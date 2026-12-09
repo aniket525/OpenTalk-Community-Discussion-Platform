@@ -20,6 +20,9 @@
                     <a href="{{ route('profiles.edit', $profileUser) }}" class="adda-btn adda-btn--primary">
                         Edit profile
                     </a>
+                    @if ($profileUser->privacySettings?->is_private || $profileUser->privacySettings?->require_follow_approval)
+                        <a href="{{ route('follows.requests') }}" class="adda-btn">Follow requests</a>
+                    @endif
                 @elseif (Route::has('follows.toggle'))
                     <form method="POST" action="{{ route('follows.toggle', $profileUser) }}">
                         @csrf
@@ -101,14 +104,14 @@
         @endif
 
         <div class="adda-stats-grid" aria-label="Profile network and activity summary">
-            <div class="adda-stat">
+            <a href="{{ route('follows.followers', $profileUser) }}" class="adda-stat">
                 <span class="adda-stat-value">{{ $followersCount }}</span>
                 <span class="adda-stat-label">{{ \Illuminate\Support\Str::plural('Follower', $followersCount) }}</span>
-            </div>
-            <div class="adda-stat">
+            </a>
+            <a href="{{ route('follows.following', $profileUser) }}" class="adda-stat">
                 <span class="adda-stat-value">{{ $followingCount }}</span>
                 <span class="adda-stat-label">Following</span>
-            </div>
+            </a>
             <div class="adda-stat">
                 <span class="adda-stat-value">{{ $threadsCount }}</span>
                 <span class="adda-stat-label">{{ \Illuminate\Support\Str::plural('Thread', $threadsCount) }}</span>

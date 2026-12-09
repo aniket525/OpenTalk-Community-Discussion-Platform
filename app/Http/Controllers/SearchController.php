@@ -14,6 +14,8 @@ class SearchController extends Controller
     {
         $query = (string) ($request->validated('q') ?? '');
         $categorySlug = $request->validated('category');
+        $type = (string) ($request->validated('type') ?? 'threads');
+        $viewer = $request->user();
 
         $categories = Category::query()
             ->where('is_active', true)
@@ -21,16 +23,28 @@ class SearchController extends Controller
             ->orderBy('name')
             ->get();
 
-        $results = $query !== ''
-            ? $searchService->search($query, $categorySlug, $settingService->threadsPerPage())
-            : null;
+        $results = null;
+        if ($query !== '') {
+            $results = match ($type) {
+                'posts' => $searchService->searchSocialPosts($query, $viewer, 15),
+                'users' => $searchService->searchUsers($query, $viewer, 15),
+                'hashtags' => $searchService->searchHashtags($query, 15),
+                'communities' => $searchService->searchCommunities($query, 15),
+                'groups' => $searchService->searchGroups($query, $viewer, 15),
+                default => $searchService->search($query, $categorySlug, $settingService->threadsPerPage()),
+            };
+        }
 
         return view('search.index', [
             'query' => $query,
             'categorySlug' => $categorySlug,
+            'type' => $type,
             'categories' => $categories,
             'results' => $results,
             'searchService' => $searchService,
+            'likedIds' => $viewer ? $viewer->likedPosts()->pluck('posts.id')->all() : [],
+            'repostedIds' => $viewer ? $viewer->repostedPosts()->pluck('posts.id')->all() : [],
+            'bookmarkedIds' => $viewer ? $viewer->bookmarkedPosts()->pluck('posts.id')->all() : [],
         ]);
     }
 }
