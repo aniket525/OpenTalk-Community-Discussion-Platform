@@ -1,0 +1,129 @@
+<?php
+
+namespace App\Services;
+
+use App\Enums\UserRole;
+use App\Models\Category;
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+
+class AdminService
+{
+    /**
+     * @param  array{name: string, slug?: string|null, description?: string|null, color: string, sort_order: int, is_active?: bool}  $data
+     * @param  list<int>  $moderatorIds
+     */
+    public function createCategory(array $data, User $assignedBy, array $moderatorIds = []): Category
+    {
+        return DB::transaction(function () use ($data, $assignedBy, $moderatorIds): Category {
+            $slug = ! empty($data['slug'])
+                ? Str::slug($data['slug'])
+                : Str::slug($data['name']);
+
+            $category = Category::create([
+                'name' => trim($data['name']),
+                'slug' => $this->ensureUniqueCategorySlug($slug),
+                'description' => isset($data['description']) ? trim((string) $data['description']) : null,
+                'color' => $data['color'],
+                'sort_order' => (int) $data['sort_order'],
+                'is_active' => (bool) ($data['is_active'] ?? true),
+            ]);
+
+            $this->syncCategoryModerators($category, $moderatorIds, $assignedBy);
+
+            return $category;
+        });
+    }
+
+    /**
+     * @param  array{name: string, slug?: string|null, description?: string|null, color: string, sort_order: int, is_active?: bool}  $data
+     * @param  list<int>|null  $moderatorIds
+     */
+    public function updateCategory(Category $category, array $data, User $assignedBy, ?array $moderatorIds = null): Category
+    {
+        return DB::transaction(function () use ($category, $data, $assignedBy, $moderatorIds): Category {
+            $slug = ! empty($data['slug'])
+                ? Str::slug($data['slug'])
+                : Str::slug($data['name']);
+
+            $category->update([
+                'name' => trim($data['name']),
+                'slug' => $this->ensureUniqueCategorySlug($slug, $category->id),
+                'description' => isset($data['description']) ? trim((string) $data['description']) : null,
+                'color' => $data['color'],
+                'sort_order' => (int) $data['sort_order'],
+                'is_active' => (bool) ($data['is_active'] ?? false),
+            ]);
+
+            if ($moderatorIds !== null) {
+                $this->syncCategoryModerators($category, $moderatorIds, $assignedBy);
+            }
+
+            return $category;
+        });
+    }
+
+    /**
+     * @param  list<int>  $moderatorIds
+     */
+    public function syncCategoryModerators(Category $category, array $moderatorIds, User $assignedBy): void
+    {
+        $validModeratorIds = User::query()
+            ->whereIn('id', $moderatorIds)
+            ->whereIn('role', [UserRole::Moderator->value, UserRole::Admin->value])
+            ->pluck('id')
+            ->all();
+
+        $syncPayload = [];
+        foreach ($validModeratorIds as $userId) {
+            $syncPayload[$userId] = ['assigned_by' => $assignedBy->id];
+        }
+
+        $category->moderators()->sync($syncPayload);
+    }
+
+    public function updateUserRole(User $admin, User $target, UserRole $nextRole): User
+    {
+        return DB::transaction(function () use ($target, $nextRole): User {
+            if ($target->isAdmin() && $nextRole !== UserRole::Admin) {
+                $adminCount = User::query()->where('role', UserRole::Admin->value)->count();
+
+                if ($adminCount <= 1) {
+                    throw ValidationException::withMessages([
+                        'role' => 'Cannot remove the last administrator.',
+                    ]);
+                }
+            }
+
+            $target->role = $nextRole;
+            $target->save();
+
+            if ($nextRole === UserRole::Member) {
+                $target->moderatedCategories()->detach();
+            }
+
+            return $target;
+        });
+    }
+
+    private function ensureUniqueCategorySlug(string $baseSlug, ?int $ignoreId = null): string
+    {
+        $base = $baseSlug !== '' ? Str::limit($baseSlug, 140, '') : 'category';
+        $slug = $base;
+        $suffix = 2;
+
+        while (
+            Category::query()
+                ->where('slug', $slug)
+                ->when($ignoreId !== null, fn ($q) => $q->whereKeyNot($ignoreId))
+                ->exists()
+        ) {
+            $slug = $base.'-'.$suffix;
+            $suffix++;
+        }
+
+        return $slug;
+    }
+}

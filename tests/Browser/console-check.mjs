@@ -1,0 +1,190 @@
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+const APP_DIR = path.resolve(import.meta.dirname, '..', '..');
+const EDGE_PATH = 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
+const APP_URL = 'http://127.0.0.1:8099';
+const CDP_PORT = 9229;
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function waitForHttp(url, timeoutMs = 15000) {
+    const start = Date.now();
+    while (Date.now() - start < timeoutMs) {
+        try {
+            const res = await fetch(url);
+            if (res.ok) return;
+        } catch {}
+        await sleep(200);
+    }
+    throw new Error(`Timed out waiting for ${url}`);
+}
+
+const server = spawn('php', ['artisan', 'serve', '--host=127.0.0.1', '--port=8099'], {
+    cwd: APP_DIR,
+    stdio: 'ignore',
+});
+
+const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'adda-edge-'));
+const edge = spawn(EDGE_PATH, [
+    '--headless=new',
+    '--disable-gpu',
+    '--no-first-run',
+    '--no-default-browser-check',
+    `--remote-debugging-port=${CDP_PORT}`,
+    `--user-data-dir=${userDataDir}`,
+    'about:blank',
+], { stdio: 'ignore' });
+
+try {
+    await waitForHttp(`${APP_URL}/up`);
+    await waitForHttp(`http://127.0.0.1:${CDP_PORT}/json/version`);
+
+    const targets = await (await fetch(`http://127.0.0.1:${CDP_PORT}/json/list`)).json();
+    const pageTarget = targets.find((t) => t.type === 'page');
+    if (!pageTarget) throw new Error('No Edge page target found');
+
+    const ws = new WebSocket(pageTarget.webSocketDebuggerUrl);
+    await new Promise((resolve, reject) => {
+        ws.addEventListener('open', resolve, { once: true });
+        ws.addEventListener('error', reject, { once: true });
+    });
+
+    let msgId = 0;
+    const pending = new Map();
+    const consoleErrors = [];
+    const pageExceptions = [];
+    const failedResponses = [];
+
+    ws.addEventListener('message', (event) => {
+        const msg = JSON.parse(event.data);
+        if (msg.id && pending.has(msg.id)) {
+            const { resolve, reject } = pending.get(msg.id);
+            pending.delete(msg.id);
+            if (msg.error) reject(new Error(msg.error.message));
+            else resolve(msg.result);
+            return;
+        }
+
+        if (msg.method === 'Runtime.consoleAPICalled' && msg.params.type === 'error') {
+            consoleErrors.push(msg.params.args.map((a) => a.value ?? a.description).join(' '));
+        } else if (msg.method === 'Runtime.exceptionThrown') {
+            pageExceptions.push(msg.params.exceptionDetails?.text || 'Uncaught exception');
+        } else if (msg.method === 'Network.responseReceived') {
+            const { status, url } = msg.params.response;
+            if (status >= 400 && url.startsWith(APP_URL)) {
+                failedResponses.push(`${status} ${url}`);
+            }
+        }
+    });
+
+    const send = (method, params = {}) => new Promise((resolve, reject) => {
+        const id = ++msgId;
+        pending.set(id, { resolve, reject });
+        ws.send(JSON.stringify({ id, method, params }));
+    });
+
+    const navigateAndWait = async (url) => {
+        const loadPromise = new Promise((resolve) => {
+            const handler = (event) => {
+                if (JSON.parse(event.data).method === 'Page.loadEventFired') {
+                    ws.removeEventListener('message', handler);
+                    resolve();
+                }
+            };
+            ws.addEventListener('message', handler);
+        });
+        await send('Page.navigate', { url });
+        await loadPromise;
+        await sleep(250);
+    };
+
+    await send('Page.enable');
+    await send('Runtime.enable');
+    await send('Network.enable');
+
+    const publicRoutes = [
+        '/',
+        '/categories/engineering',
+        '/threads/welcome-to-adda-community-guidelines',
+        '/search?q=Adda',
+        '/u/ananya',
+        '/login',
+        '/register',
+        '/forgot-password',
+    ];
+
+    const report = [];
+    for (const width of [1280, 360]) {
+        await send('Emulation.setDeviceMetricsOverride', {
+            width,
+            height: 800,
+            deviceScaleFactor: 1,
+            mobile: width <= 400,
+        });
+
+        for (const route of publicRoutes) {
+            await navigateAndWait(`${APP_URL}${route}`);
+            const evalRes = await send('Runtime.evaluate', {
+                expression: 'JSON.stringify({ title: document.title, scrollWidth: document.documentElement.scrollWidth, innerWidth: window.innerWidth })',
+                returnByValue: true,
+            });
+            report.push({ width, route, ...JSON.parse(evalRes.result.value) });
+        }
+    }
+
+    // Sign in as seeded local demo admin to check authenticated pages as well
+    await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
+    await navigateAndWait(`${APP_URL}/login`);
+    await send('Runtime.evaluate', {
+        expression: `
+            document.querySelector('#email').value = 'admin@adda.local';
+            document.querySelector('#password').value = 'password';
+            document.querySelector('form[action$="/login"]').submit();
+        `,
+    });
+    await sleep(900);
+
+    const authRoutes = [
+        '/threads/create',
+        '/account',
+        '/notifications',
+        '/moderation',
+        '/admin',
+        '/admin/categories',
+        '/admin/users',
+        '/admin/settings',
+        '/admin/audit-logs',
+    ];
+
+    for (const route of authRoutes) {
+        await navigateAndWait(`${APP_URL}${route}`);
+        const evalRes = await send('Runtime.evaluate', {
+            expression: 'JSON.stringify({ title: document.title, scrollWidth: document.documentElement.scrollWidth, innerWidth: window.innerWidth })',
+            returnByValue: true,
+        });
+        report.push({ width: 1280, route, ...JSON.parse(evalRes.result.value) });
+    }
+
+    ws.close();
+
+    console.log(JSON.stringify({
+        checkedVisits: report.length,
+        overflows: report.filter((r) => r.scrollWidth > r.innerWidth),
+        consoleErrors,
+        pageExceptions,
+        failedResponses,
+        titles: report.filter((r) => r.width === 1280).map((r) => ({ route: r.route, title: r.title })),
+    }, null, 2));
+
+    if (consoleErrors.length || pageExceptions.length || failedResponses.length) {
+        process.exitCode = 1;
+    }
+} finally {
+    edge.kill();
+    server.kill();
+    await sleep(300);
+    fs.rmSync(userDataDir, { recursive: true, force: true });
+}

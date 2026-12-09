@@ -1,0 +1,85 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Thread;
+use App\Models\User;
+use Illuminate\Contracts\View\View;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Notifications\DatabaseNotification;
+use Illuminate\Support\Facades\Gate;
+
+class NotificationController extends Controller
+{
+    public function index(Request $request): View
+    {
+        $user = $request->user();
+
+        $notifications = $user->notifications()->paginate(15);
+        $unreadCount = $user->unreadNotifications()->count();
+
+        return view('notifications.index', [
+            'notifications' => $notifications,
+            'unreadCount' => $unreadCount,
+        ]);
+    }
+
+    public function visit(Request $request, DatabaseNotification $notification): RedirectResponse
+    {
+        $this->authorizeOwnership($request->user(), $notification);
+
+        $notification->markAsRead();
+
+        $threadId = $notification->data['thread_id'] ?? null;
+        $postId = $notification->data['post_id'] ?? null;
+
+        if ($threadId) {
+            $thread = Thread::query()->with('category')->find($threadId);
+
+            if ($thread && Gate::forUser($request->user())->allows('view', $thread)) {
+                $url = route('threads.show', $thread);
+
+                if ($postId) {
+                    $url .= '#post-'.$postId;
+                }
+
+                return redirect($url);
+            }
+        }
+
+        return redirect()
+            ->route('notifications.index')
+            ->with('error', 'The referenced discussion is no longer available.');
+    }
+
+    public function markAsRead(Request $request, DatabaseNotification $notification): RedirectResponse
+    {
+        $this->authorizeOwnership($request->user(), $notification);
+
+        $notification->markAsRead();
+
+        return redirect()
+            ->route('notifications.index')
+            ->with('status', 'Notification marked as read.');
+    }
+
+    public function markAllRead(Request $request): RedirectResponse
+    {
+        $request->user()->unreadNotifications()->update(['read_at' => now()]);
+
+        return redirect()
+            ->route('notifications.index')
+            ->with('status', 'All notifications marked as read.');
+    }
+
+    private function authorizeOwnership(User $user, DatabaseNotification $notification): void
+    {
+        if (
+            $notification->notifiable_type !== User::class
+            || (int) $notification->notifiable_id !== (int) $user->id
+        ) {
+            abort(403, 'You cannot access another user\'s notifications.');
+        }
+    }
+}

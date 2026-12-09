@@ -1,0 +1,101 @@
+<?php
+
+use App\Http\Controllers\AdminController;
+use App\Http\Controllers\CategoryController;
+use App\Http\Controllers\CommentController;
+use App\Http\Controllers\HomeController;
+use App\Http\Controllers\ModerationController;
+use App\Http\Controllers\NotificationController;
+use App\Http\Controllers\PostController;
+use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\ReportController;
+use App\Http\Controllers\SearchController;
+use App\Http\Controllers\ThreadController;
+use Illuminate\Support\Facades\Route;
+
+Route::get('/', [HomeController::class, 'index'])->name('home');
+Route::get('/categories/{category:slug}', [CategoryController::class, 'show'])->name('categories.show');
+Route::get('/search', [SearchController::class, 'index'])
+    ->middleware('throttle:search')
+    ->name('search.index');
+Route::get('/u/{user:username}', [ProfileController::class, 'show'])->name('profiles.show');
+
+Route::middleware(['auth', 'verified', 'not.suspended'])->group(function () {
+    Route::get('/threads/create', [ThreadController::class, 'create'])->name('threads.create');
+    Route::post('/threads', [ThreadController::class, 'store'])
+        ->middleware('throttle:posting')
+        ->name('threads.store');
+    Route::get('/threads/{thread:slug}/edit', [ThreadController::class, 'edit'])->name('threads.edit');
+    Route::put('/threads/{thread:slug}', [ThreadController::class, 'update'])->name('threads.update');
+    Route::delete('/threads/{thread:slug}', [ThreadController::class, 'destroy'])->name('threads.destroy');
+
+    Route::post('/threads/{thread:slug}/posts', [PostController::class, 'store'])
+        ->middleware('throttle:posting')
+        ->name('posts.store');
+    Route::get('/posts/{post}/edit', [PostController::class, 'edit'])->name('posts.edit');
+    Route::put('/posts/{post}', [PostController::class, 'update'])->name('posts.update');
+    Route::delete('/posts/{post}', [PostController::class, 'destroy'])->name('posts.destroy');
+
+    Route::post('/posts/{post}/comments', [CommentController::class, 'store'])
+        ->middleware('throttle:posting')
+        ->name('comments.store');
+    Route::get('/comments/{comment}/edit', [CommentController::class, 'edit'])->name('comments.edit');
+    Route::put('/comments/{comment}', [CommentController::class, 'update'])->name('comments.update');
+    Route::delete('/comments/{comment}', [CommentController::class, 'destroy'])->name('comments.destroy');
+
+    Route::get('/reports/create', [ReportController::class, 'create'])->name('reports.create');
+    Route::post('/reports', [ReportController::class, 'store'])
+        ->middleware('throttle:reporting')
+        ->name('reports.store');
+});
+
+Route::get('/threads/{thread:slug}', [ThreadController::class, 'show'])->name('threads.show');
+
+Route::middleware(['auth', 'verified'])->group(function () {
+    Route::view('/account', 'account.show')->name('account.show');
+
+    Route::get('/u/{user:username}/edit', [ProfileController::class, 'edit'])->name('profiles.edit');
+    Route::put('/u/{user:username}', [ProfileController::class, 'update'])->name('profiles.update');
+
+    Route::get('/notifications', [NotificationController::class, 'index'])->name('notifications.index');
+    Route::post('/notifications/read-all', [NotificationController::class, 'markAllRead'])->name('notifications.read-all');
+    Route::get('/notifications/{notification}', [NotificationController::class, 'visit'])->name('notifications.visit');
+    Route::patch('/notifications/{notification}/read', [NotificationController::class, 'markAsRead'])->name('notifications.read');
+
+    Route::middleware(['role:moderator,admin', 'not.suspended'])->group(function () {
+        Route::get('/moderation', [ModerationController::class, 'index'])->name('moderation.index');
+
+        Route::middleware('throttle:moderation')->group(function () {
+            Route::post('/moderation/threads/{thread:slug}/pin', [ModerationController::class, 'togglePin'])->name('moderation.threads.pin');
+            Route::post('/moderation/threads/{thread:slug}/lock', [ModerationController::class, 'toggleLock'])->name('moderation.threads.lock');
+            Route::post('/moderation/threads/{thread:slug}/hide', [ModerationController::class, 'hideThread'])->name('moderation.threads.hide');
+            Route::post('/moderation/threads/{thread:slug}/restore', [ModerationController::class, 'restoreThread'])->name('moderation.threads.restore');
+
+            Route::post('/moderation/posts/{post}/hide', [ModerationController::class, 'hidePost'])->name('moderation.posts.hide');
+            Route::post('/moderation/posts/{post}/restore', [ModerationController::class, 'restorePost'])->name('moderation.posts.restore');
+
+            Route::post('/moderation/comments/{comment}/hide', [ModerationController::class, 'hideComment'])->name('moderation.comments.hide');
+            Route::post('/moderation/comments/{comment}/restore', [ModerationController::class, 'restoreComment'])->name('moderation.comments.restore');
+
+            Route::post('/moderation/reports/{report}/resolve', [ModerationController::class, 'resolveReport'])->name('moderation.reports.resolve');
+
+            Route::post('/moderation/users/{user}/suspend', [ModerationController::class, 'suspendUser'])->name('moderation.users.suspend');
+            Route::post('/moderation/users/{user}/unsuspend', [ModerationController::class, 'unsuspendUser'])->name('moderation.users.unsuspend');
+        });
+    });
+
+    Route::middleware(['role:admin'])->prefix('admin')->name('admin.')->group(function () {
+        Route::get('/', [AdminController::class, 'index'])->name('index');
+        Route::get('/categories', [AdminController::class, 'categories'])->name('categories');
+        Route::post('/categories', [AdminController::class, 'storeCategory'])->name('categories.store');
+        Route::put('/categories/{category}', [AdminController::class, 'updateCategory'])->name('categories.update');
+
+        Route::get('/users', [AdminController::class, 'users'])->name('users');
+        Route::patch('/users/{user}/role', [AdminController::class, 'updateUserRole'])->name('users.role');
+
+        Route::get('/settings', [AdminController::class, 'settings'])->name('settings');
+        Route::put('/settings', [AdminController::class, 'updateSettings'])->name('settings.update');
+
+        Route::get('/audit-logs', [AdminController::class, 'auditLogs'])->name('audit-logs');
+    });
+});

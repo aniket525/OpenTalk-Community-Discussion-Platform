@@ -1,0 +1,85 @@
+<?php
+
+namespace App\Policies;
+
+use App\Models\Comment;
+use App\Models\User;
+
+class CommentPolicy
+{
+    public function view(?User $user, Comment $comment): bool
+    {
+        $post = $comment->post;
+        $thread = $post?->thread;
+
+        if (! $post || ! $thread) {
+            return false;
+        }
+
+        if ($comment->is_hidden || $post->is_hidden || $thread->is_hidden) {
+            return $user !== null && $user->moderatesCategory($thread->category_id);
+        }
+
+        return true;
+    }
+
+    public function update(User $user, Comment $comment): bool
+    {
+        if ($user->isSuspended() || ! $user->hasVerifiedEmail()) {
+            return false;
+        }
+
+        $thread = $comment->post?->thread;
+        if (! $thread) {
+            return false;
+        }
+
+        $isCategoryMod = $user->moderatesCategory($thread->category_id);
+
+        if (($comment->is_hidden || $thread->is_locked) && ! $isCategoryMod) {
+            return false;
+        }
+
+        return $user->id === $comment->user_id || $isCategoryMod;
+    }
+
+    public function delete(User $user, Comment $comment): bool
+    {
+        if ($user->isSuspended() || ! $user->hasVerifiedEmail()) {
+            return false;
+        }
+
+        $thread = $comment->post?->thread;
+        if (! $thread) {
+            return false;
+        }
+
+        return $user->id === $comment->user_id || $user->moderatesCategory($thread->category_id);
+    }
+
+    public function moderate(User $user, Comment $comment): bool
+    {
+        $thread = $comment->post?->thread;
+
+        return ! $user->isSuspended()
+            && $user->hasVerifiedEmail()
+            && $thread !== null
+            && $user->moderatesCategory($thread->category_id);
+    }
+
+    public function report(User $user, Comment $comment): bool
+    {
+        $post = $comment->post;
+        $thread = $post?->thread;
+
+        return ! $user->isSuspended()
+            && $user->hasVerifiedEmail()
+            && ! $comment->is_hidden
+            && ! $comment->trashed()
+            && $post !== null
+            && ! $post->is_hidden
+            && $thread !== null
+            && ! $thread->is_hidden
+            && $user->id !== $comment->user_id;
+    }
+}
