@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AccountController;
 use App\Http\Controllers\AdminController;
+use App\Http\Controllers\BookmarkController;
 use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\CommentController;
 use App\Http\Controllers\CommunityController;
@@ -11,6 +12,7 @@ use App\Http\Controllers\GroupController;
 use App\Http\Controllers\GroupModerationController;
 use App\Http\Controllers\HashtagController;
 use App\Http\Controllers\HomeController;
+use App\Http\Controllers\MessageController;
 use App\Http\Controllers\ModerationController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\OnboardingController;
@@ -18,6 +20,7 @@ use App\Http\Controllers\PostController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\SearchController;
+use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\SocialAuthController;
 use App\Http\Controllers\SocialPostController;
 use App\Http\Controllers\ThreadController;
@@ -121,6 +124,15 @@ Route::middleware(['auth', 'verified', 'not.suspended'])->group(function () {
     Route::post('/reports', [ReportController::class, 'store'])
         ->middleware('throttle:reporting')
         ->name('reports.store');
+
+    Route::post('/messages/start', [MessageController::class, 'start'])
+        ->middleware('throttle:posting')
+        ->name('messages.start');
+    Route::post('/messages/{conversation}', [MessageController::class, 'store'])
+        ->middleware('throttle:posting')
+        ->name('messages.store');
+    Route::delete('/messages/items/{message}', [MessageController::class, 'destroy'])
+        ->name('messages.destroy');
 });
 
 Route::get('/threads/{thread:slug}', [ThreadController::class, 'show'])->name('threads.show');
@@ -147,6 +159,20 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('/notifications/read-all', [NotificationController::class, 'markAllRead'])->name('notifications.read-all');
     Route::get('/notifications/{notification}', [NotificationController::class, 'visit'])->name('notifications.visit');
     Route::patch('/notifications/{notification}/read', [NotificationController::class, 'markAsRead'])->name('notifications.read');
+
+    Route::get('/messages', [MessageController::class, 'index'])->name('messages.index');
+    Route::get('/messages/{conversation}', [MessageController::class, 'show'])->name('messages.show');
+
+    Route::get('/bookmarks', [BookmarkController::class, 'index'])->name('bookmarks.index');
+
+    Route::get('/settings', [SettingsController::class, 'index'])->name('settings.index');
+    Route::put('/settings/privacy', [SettingsController::class, 'updatePrivacy'])->name('settings.privacy.update');
+    Route::put('/settings/notifications', [SettingsController::class, 'updateNotifications'])->name('settings.notifications.update');
+    Route::put('/settings/appearance', [SettingsController::class, 'updateAppearance'])->name('settings.appearance.update');
+    Route::post('/settings/muted-words', [SettingsController::class, 'addMutedWord'])->name('settings.muted-words.store');
+    Route::delete('/settings/muted-words/{mutedWord}', [SettingsController::class, 'removeMutedWord'])->name('settings.muted-words.destroy');
+    Route::post('/settings/blocked-users', [SettingsController::class, 'blockUser'])->name('settings.blocked.store');
+    Route::delete('/settings/blocked-users/{user}', [SettingsController::class, 'unblockUser'])->name('settings.blocked.destroy');
 
     Route::middleware(['role:moderator,admin', 'not.suspended'])->group(function () {
         Route::get('/moderation', [ModerationController::class, 'index'])->name('moderation.index');

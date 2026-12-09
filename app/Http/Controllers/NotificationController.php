@@ -48,6 +48,16 @@ class NotificationController extends Controller
             }
         }
 
+        $targetUrl = $notification->data['url'] ?? null;
+        if (is_string($targetUrl) && $targetUrl !== '') {
+            $parsed = parse_url($targetUrl);
+            $appHost = parse_url(config('app.url', 'http://localhost'), PHP_URL_HOST);
+
+            if (! isset($parsed['host']) || $parsed['host'] === $appHost || $parsed['host'] === $request->getHost()) {
+                return redirect($targetUrl);
+            }
+        }
+
         return redirect()
             ->route('notifications.index')
             ->with('error', 'The referenced discussion is no longer available.');

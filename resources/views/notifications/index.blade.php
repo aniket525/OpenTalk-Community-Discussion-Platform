@@ -8,14 +8,17 @@
             </p>
         </div>
 
-        @if ($unreadCount > 0)
-            <form method="POST" action="{{ route('notifications.read-all') }}">
-                @csrf
-                <button type="submit" class="adda-btn adda-btn--primary" data-loading-text="Updating...">
-                    Mark all as read
-                </button>
-            </form>
-        @endif
+        <div style="display: flex; gap: 0.5rem; align-items: center;">
+            <a href="{{ route('settings.index', ['tab' => 'notifications']) }}" class="adda-btn">Preferences</a>
+            @if ($unreadCount > 0)
+                <form method="POST" action="{{ route('notifications.read-all') }}">
+                    @csrf
+                    <button type="submit" class="adda-btn adda-btn--primary" data-loading-text="Updating...">
+                        Mark all as read
+                    </button>
+                </form>
+            @endif
+        </div>
     </div>
 
     <section class="adda-section" aria-labelledby="notifications-list-heading">
@@ -31,7 +34,8 @@
                 @foreach ($notifications as $notification)
                     @php
                         $isUnread = $notification->read_at === null;
-                        $message = $notification->data['message'] ?? 'New forum activity.';
+                        $message = $notification->data['title'] ?? $notification->data['message'] ?? 'New activity.';
+                        $excerpt = $notification->data['excerpt'] ?? null;
                     @endphp
                     <li class="thread-row {{ $isUnread ? 'adda-notification--unread' : '' }}">
                         <div class="thread-row-main">
@@ -43,6 +47,10 @@
                                     <span class="adda-badge adda-badge--accent">Unread</span>
                                 @endif
                             </div>
+
+                            @if ($excerpt)
+                                <p class="adda-search-excerpt">{{ $excerpt }}</p>
+                            @endif
 
                             <div class="thread-row-meta">
                                 <time datetime="{{ $notification->created_at->toIso8601String() }}">

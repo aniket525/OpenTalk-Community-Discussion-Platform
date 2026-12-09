@@ -15,9 +15,12 @@ class HomeController extends Controller
     public function index(Request $request, SettingService $settingService, FeedService $feedService): View
     {
         $viewer = $request->user();
+        $preferredFeed = $viewer?->preferences?->default_feed;
+        $fallbackTab = in_array($preferredFeed, ['for_you', 'following', 'latest'], true) ? $preferredFeed : 'for_you';
+
         $tab = in_array($request->query('tab'), ['for_you', 'following', 'latest', 'discussions'], true)
             ? (string) $request->query('tab')
-            : ($request->query('view') === 'discussions' ? 'discussions' : 'for_you');
+            : ($request->query('view') === 'discussions' ? 'discussions' : $fallbackTab);
 
         if ($tab === 'following' && ! $viewer) {
             $tab = 'for_you';
