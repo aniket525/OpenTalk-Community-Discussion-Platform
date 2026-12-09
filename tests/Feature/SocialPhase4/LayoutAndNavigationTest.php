@@ -30,3 +30,15 @@ test('guests see login and register actions cleanly in the layout', function () 
         ->assertSee('Trending hashtags')
         ->assertSee('Suggested members');
 });
+
+test('three-column shell includes accessible draggable splitters and collapse or restore controls', function () {
+    $this->get(route('home'))
+        ->assertOk()
+        ->assertSee('data-resizer="left"', false)
+        ->assertSee('data-resizer="right"', false)
+        ->assertSee('role="separator"', false)
+        ->assertSee('data-toggle-left', false)
+        ->assertSee('data-toggle-right', false)
+        ->assertSee('data-restore-left', false)
+        ->assertSee('data-restore-right', false);
+});

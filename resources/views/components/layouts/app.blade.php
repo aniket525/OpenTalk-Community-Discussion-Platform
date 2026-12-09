@@ -69,7 +69,7 @@
 
     <div class="adda-drawer-backdrop" id="adda-drawer-backdrop" data-drawer-close aria-hidden="true"></div>
 
-    <div class="adda-shell {{ $hideRightRail ? 'adda-shell--wide' : '' }}">
+    <div class="adda-shell {{ $hideRightRail ? 'adda-shell--wide' : '' }}" id="adda-workspace-shell">
         {{-- Left Sticky Sidebar --}}
         <aside class="adda-sidebar-left" id="adda-left-sidebar" aria-label="Primary navigation">
             <div class="adda-sidebar-left-inner">
@@ -78,11 +78,26 @@
                         <x-adda-logo :size="30" />
                         <span class="adda-nav-label">{{ strtoupper($siteName) === 'ADDA' ? 'ADDA' : $siteName }}</span>
                     </a>
-                    <button type="button" class="adda-icon-btn adda-tablet-collapse-btn" data-sidebar-collapse aria-label="Toggle sidebar labels">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                            <path d="M15 18l-6-6 6-6" stroke-linecap="round" stroke-linejoin="round" />
-                        </svg>
-                    </button>
+                    <div style="display: inline-flex; align-items: center; gap: 0.25rem;">
+                        <button type="button" class="adda-icon-btn adda-tablet-collapse-btn" data-sidebar-collapse aria-label="Toggle sidebar labels" title="Toggle sidebar labels">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                                <path d="M15 18l-6-6 6-6" stroke-linecap="round" stroke-linejoin="round" />
+                            </svg>
+                        </button>
+                        <button
+                            type="button"
+                            class="adda-icon-btn adda-sidebar-collapse-btn"
+                            data-toggle-left
+                            aria-label="Collapse left sidebar"
+                            aria-controls="adda-left-sidebar"
+                            aria-expanded="true"
+                            title="Collapse left sidebar"
+                        >
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                                <path d="M15 18l-6-6 6-6" stroke-linecap="round" stroke-linejoin="round" />
+                            </svg>
+                        </button>
+                    </div>
                 </div>
 
                 <nav class="adda-side-nav">
@@ -211,8 +226,60 @@
             </div>
         </aside>
 
+        {{-- Left Draggable Divider --}}
+        <div
+            class="adda-splitter"
+            data-resizer="left"
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Resize left navigation sidebar"
+            aria-controls="adda-left-sidebar"
+            aria-valuemin="0"
+            aria-valuemax="360"
+            aria-valuenow="240"
+            tabindex="0"
+            title="Drag to resize left sidebar, double-click to reset"
+        ></div>
+
         {{-- Center Feed / Main Content Column --}}
         <main id="main-content" class="adda-center-col">
+            <div class="adda-workspace-dock">
+                <button
+                    type="button"
+                    class="adda-restore-pill adda-restore-pill--left"
+                    data-toggle-left
+                    data-restore-left
+                    aria-label="Expand left sidebar"
+                    aria-controls="adda-left-sidebar"
+                    aria-expanded="false"
+                    title="Expand left sidebar"
+                    hidden
+                >
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                        <path d="M9 18l6-6-6-6" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
+                    <span>Menu</span>
+                </button>
+                @unless ($hideRightRail)
+                    <button
+                        type="button"
+                        class="adda-restore-pill adda-restore-pill--right"
+                        data-toggle-right
+                        data-restore-right
+                        aria-label="Expand right sidebar"
+                        aria-controls="adda-right-sidebar"
+                        aria-expanded="false"
+                        title="Expand right sidebar"
+                        hidden
+                    >
+                        <span>Trends</span>
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                            <path d="M15 18l-6-6 6-6" stroke-linecap="round" stroke-linejoin="round" />
+                        </svg>
+                    </button>
+                @endunless
+            </div>
+
             <div class="adda-center-inner">
                 @auth
                     @if (auth()->user()->isSuspended())
@@ -255,19 +322,49 @@
 
         {{-- Right Sticky Discovery Sidebar --}}
         @unless ($hideRightRail)
-            <aside class="adda-sidebar-right" aria-label="Discovery and trends">
+            {{-- Right Draggable Divider --}}
+            <div
+                class="adda-splitter"
+                data-resizer="right"
+                role="separator"
+                aria-orientation="vertical"
+                aria-label="Resize right discovery sidebar"
+                aria-controls="adda-right-sidebar"
+                aria-valuemin="0"
+                aria-valuemax="440"
+                aria-valuenow="300"
+                tabindex="0"
+                title="Drag to resize right sidebar, double-click to reset"
+            ></div>
+
+            <aside class="adda-sidebar-right" id="adda-right-sidebar" aria-label="Discovery and trends">
                 <div class="adda-sidebar-right-inner">
-                    <form action="{{ route('search.index') }}" method="GET" class="adda-rail-search" role="search">
-                        <label class="skip-link" for="rail-search-input">Search Adda</label>
-                        <input
-                            id="rail-search-input"
-                            name="q"
-                            type="search"
-                            value="{{ request('q') }}"
-                            placeholder="Search Adda..."
-                            class="adda-rail-search-input"
+                    <div class="adda-rail-top-row">
+                        <form action="{{ route('search.index') }}" method="GET" class="adda-rail-search" role="search" style="flex: 1 1 auto; min-width: 0;">
+                            <label class="skip-link" for="rail-search-input">Search Adda</label>
+                            <input
+                                id="rail-search-input"
+                                name="q"
+                                type="search"
+                                value="{{ request('q') }}"
+                                placeholder="Search Adda..."
+                                class="adda-rail-search-input"
+                            >
+                        </form>
+                        <button
+                            type="button"
+                            class="adda-icon-btn adda-rail-collapse-btn"
+                            data-toggle-right
+                            aria-label="Collapse right sidebar"
+                            aria-controls="adda-right-sidebar"
+                            aria-expanded="true"
+                            title="Collapse right sidebar"
                         >
-                    </form>
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                                <path d="M9 18l6-6-6-6" stroke-linecap="round" stroke-linejoin="round" />
+                            </svg>
+                        </button>
+                    </div>
 
                     <section class="adda-rail-box" aria-labelledby="rail-trending-heading">
                         <h2 id="rail-trending-heading" class="adda-rail-title">Trending hashtags</h2>

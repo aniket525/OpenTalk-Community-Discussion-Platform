@@ -17,8 +17,164 @@ function updateThemeLabels(theme) {
     });
 }
 
+const LAYOUT_STORAGE_KEYS = {
+    leftWidth: 'adda.layout.leftWidth',
+    rightWidth: 'adda.layout.rightWidth',
+    leftCollapsed: 'adda.layout.leftCollapsed',
+    rightCollapsed: 'adda.layout.rightCollapsed',
+};
+
+const LAYOUT_DEFAULTS = {
+    leftWidth: 240,
+    leftMin: 176,
+    leftMax: 360,
+    leftSnapCollapse: 110,
+    rightWidth: 300,
+    rightMin: 220,
+    rightMax: 440,
+    rightSnapCollapse: 130,
+    centerMin: 420,
+    tabletCompactWidth: 76,
+    tabletCenterMin: 340,
+};
+
+function clampNumber(value, min, max) {
+    return Math.min(Math.max(value, min), Math.max(min, max));
+}
+
+function readStoredNumber(key, fallback) {
+    try {
+        const raw = window.localStorage.getItem(key);
+        if (raw === null) {
+            return fallback;
+        }
+        const parsed = Number(raw);
+        return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+    } catch (_) {
+        return fallback;
+    }
+}
+
+function readStoredBoolean(key, fallback = false) {
+    try {
+        const raw = window.localStorage.getItem(key);
+        if (raw === 'true') {
+            return true;
+        }
+        if (raw === 'false') {
+            return false;
+        }
+        return fallback;
+    } catch (_) {
+        return fallback;
+    }
+}
+
+const workspaceLayout = {
+    leftWidth: clampNumber(readStoredNumber(LAYOUT_STORAGE_KEYS.leftWidth, LAYOUT_DEFAULTS.leftWidth), LAYOUT_DEFAULTS.leftMin, LAYOUT_DEFAULTS.leftMax),
+    rightWidth: clampNumber(readStoredNumber(LAYOUT_STORAGE_KEYS.rightWidth, LAYOUT_DEFAULTS.rightWidth), LAYOUT_DEFAULTS.rightMin, LAYOUT_DEFAULTS.rightMax),
+    leftCollapsed: readStoredBoolean(LAYOUT_STORAGE_KEYS.leftCollapsed, false),
+    rightCollapsed: readStoredBoolean(LAYOUT_STORAGE_KEYS.rightCollapsed, false),
+};
+
+function saveWorkspaceLayout() {
+    try {
+        window.localStorage.setItem(LAYOUT_STORAGE_KEYS.leftWidth, String(Math.round(workspaceLayout.leftWidth)));
+        window.localStorage.setItem(LAYOUT_STORAGE_KEYS.rightWidth, String(Math.round(workspaceLayout.rightWidth)));
+        window.localStorage.setItem(LAYOUT_STORAGE_KEYS.leftCollapsed, workspaceLayout.leftCollapsed ? 'true' : 'false');
+        window.localStorage.setItem(LAYOUT_STORAGE_KEYS.rightCollapsed, workspaceLayout.rightCollapsed ? 'true' : 'false');
+    } catch (_) {}
+}
+
+function getViewportBounds() {
+    const viewportW = window.innerWidth || 1280;
+    const isMobile = viewportW <= 720;
+    const isTablet = viewportW > 720 && viewportW <= 1100;
+    const hasRightRail = Boolean(document.getElementById('adda-right-sidebar'));
+
+    if (isMobile) {
+        return { isMobile, isTablet, hasRightRail, maxLeft: LAYOUT_DEFAULTS.leftMax, maxRight: LAYOUT_DEFAULTS.rightMax };
+    }
+
+    if (isTablet) {
+        const maxLeft = Math.max(160, Math.min(300, viewportW - LAYOUT_DEFAULTS.tabletCenterMin));
+        return { isMobile, isTablet, hasRightRail: false, maxLeft, maxRight: 0 };
+    }
+
+    const activeRight = !hasRightRail || workspaceLayout.rightCollapsed ? 0 : workspaceLayout.rightWidth;
+    const maxLeft = clampNumber(viewportW - activeRight - LAYOUT_DEFAULTS.centerMin - 2, LAYOUT_DEFAULTS.leftMin, LAYOUT_DEFAULTS.leftMax);
+
+    const activeLeft = workspaceLayout.leftCollapsed ? 0 : clampNumber(workspaceLayout.leftWidth, LAYOUT_DEFAULTS.leftMin, maxLeft);
+    const maxRight = clampNumber(viewportW - activeLeft - LAYOUT_DEFAULTS.centerMin - 2, LAYOUT_DEFAULTS.rightMin, LAYOUT_DEFAULTS.rightMax);
+
+    return { isMobile, isTablet, hasRightRail, maxLeft, maxRight };
+}
+
+function applyWorkspaceLayout() {
+    const root = document.documentElement;
+    const bounds = getViewportBounds();
+
+    const clampedLeft = clampNumber(workspaceLayout.leftWidth, LAYOUT_DEFAULTS.leftMin, bounds.maxLeft);
+    const clampedRight = clampNumber(workspaceLayout.rightWidth, LAYOUT_DEFAULTS.rightMin, bounds.maxRight);
+
+    root.style.setProperty('--adda-left-w', `${Math.round(clampedLeft)}px`);
+    root.style.setProperty('--adda-right-w', `${Math.round(clampedRight)}px`);
+    root.dataset.leftCollapsed = workspaceLayout.leftCollapsed ? 'true' : 'false';
+    root.dataset.rightCollapsed = workspaceLayout.rightCollapsed ? 'true' : 'false';
+
+    if (bounds.isTablet) {
+        if (root.dataset.tabletExpanded === 'true' || document.body?.classList.contains('adda-sidebar-collapsed')) {
+            root.style.setProperty('--adda-tablet-left-w', `${Math.round(clampNumber(workspaceLayout.leftWidth, 160, bounds.maxLeft))}px`);
+        } else {
+            root.style.setProperty('--adda-tablet-left-w', `${LAYOUT_DEFAULTS.tabletCompactWidth}px`);
+        }
+    } else {
+        root.style.removeProperty('--adda-tablet-left-w');
+    }
+
+    document.querySelectorAll('[data-restore-left]').forEach((el) => {
+        if (el instanceof HTMLElement) {
+            el.hidden = !workspaceLayout.leftCollapsed;
+        }
+    });
+    document.querySelectorAll('[data-restore-right]').forEach((el) => {
+        if (el instanceof HTMLElement) {
+            el.hidden = !workspaceLayout.rightCollapsed;
+        }
+    });
+    document.querySelectorAll('[data-toggle-left]').forEach((el) => {
+        el.setAttribute('aria-expanded', workspaceLayout.leftCollapsed ? 'false' : 'true');
+    });
+    document.querySelectorAll('[data-toggle-right]').forEach((el) => {
+        el.setAttribute('aria-expanded', workspaceLayout.rightCollapsed ? 'false' : 'true');
+    });
+
+    const leftResizer = document.querySelector('[data-resizer="left"]');
+    if (leftResizer) {
+        leftResizer.setAttribute('aria-valuenow', String(workspaceLayout.leftCollapsed ? 0 : Math.round(clampedLeft)));
+        leftResizer.setAttribute('aria-valuemax', String(Math.round(bounds.maxLeft)));
+    }
+    const rightResizer = document.querySelector('[data-resizer="right"]');
+    if (rightResizer) {
+        rightResizer.setAttribute('aria-valuenow', String(workspaceLayout.rightCollapsed ? 0 : Math.round(clampedRight)));
+        rightResizer.setAttribute('aria-valuemax', String(Math.round(bounds.maxRight)));
+    }
+}
+
+applyWorkspaceLayout();
+
 document.addEventListener('DOMContentLoaded', () => {
     updateThemeLabels(document.documentElement.dataset.theme || 'dark');
+    applyWorkspaceLayout();
+    window.requestAnimationFrame(() => {
+        window.requestAnimationFrame(() => {
+            document.body?.classList.add('adda-transitions-ready');
+        });
+    });
+});
+
+window.addEventListener('resize', () => {
+    applyWorkspaceLayout();
 });
 
 function closeDrawer() {
@@ -347,7 +503,34 @@ document.addEventListener('click', (event) => {
 
     const collapseBtn = target.closest('[data-sidebar-collapse]');
     if (collapseBtn) {
-        document.body.classList.toggle('adda-sidebar-collapsed');
+        const nextExpanded = !(document.documentElement.dataset.tabletExpanded === 'true');
+        document.documentElement.dataset.tabletExpanded = nextExpanded ? 'true' : 'false';
+        document.body.classList.toggle('adda-sidebar-collapsed', nextExpanded);
+        workspaceLayout.leftCollapsed = false;
+        applyWorkspaceLayout();
+        saveWorkspaceLayout();
+        return;
+    }
+
+    const toggleLeftBtn = target.closest('[data-toggle-left]');
+    if (toggleLeftBtn) {
+        workspaceLayout.leftCollapsed = !workspaceLayout.leftCollapsed;
+        if (!workspaceLayout.leftCollapsed && workspaceLayout.leftWidth < LAYOUT_DEFAULTS.leftMin) {
+            workspaceLayout.leftWidth = LAYOUT_DEFAULTS.leftWidth;
+        }
+        applyWorkspaceLayout();
+        saveWorkspaceLayout();
+        return;
+    }
+
+    const toggleRightBtn = target.closest('[data-toggle-right]');
+    if (toggleRightBtn) {
+        workspaceLayout.rightCollapsed = !workspaceLayout.rightCollapsed;
+        if (!workspaceLayout.rightCollapsed && workspaceLayout.rightWidth < LAYOUT_DEFAULTS.rightMin) {
+            workspaceLayout.rightWidth = LAYOUT_DEFAULTS.rightWidth;
+        }
+        applyWorkspaceLayout();
+        saveWorkspaceLayout();
         return;
     }
 
@@ -408,5 +591,191 @@ document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') {
         closeDrawer();
         closeLightbox();
+        return;
     }
+
+    const target = event.target;
+    if (!(target instanceof HTMLElement)) {
+        return;
+    }
+
+    const side = target.dataset.resizer;
+    if (side !== 'left' && side !== 'right') {
+        return;
+    }
+
+    const step = event.shiftKey ? 48 : 16;
+    const bounds = getViewportBounds();
+
+    if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        if (side === 'left') {
+            workspaceLayout.leftCollapsed = !workspaceLayout.leftCollapsed;
+        } else {
+            workspaceLayout.rightCollapsed = !workspaceLayout.rightCollapsed;
+        }
+        applyWorkspaceLayout();
+        saveWorkspaceLayout();
+        return;
+    }
+
+    if (event.key === 'Home') {
+        event.preventDefault();
+        if (side === 'left') {
+            workspaceLayout.leftCollapsed = false;
+            workspaceLayout.leftWidth = LAYOUT_DEFAULTS.leftWidth;
+        } else {
+            workspaceLayout.rightCollapsed = false;
+            workspaceLayout.rightWidth = LAYOUT_DEFAULTS.rightWidth;
+        }
+        applyWorkspaceLayout();
+        saveWorkspaceLayout();
+        return;
+    }
+
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+        event.preventDefault();
+        const delta = event.key === 'ArrowRight' ? step : -step;
+        if (side === 'left') {
+            if (workspaceLayout.leftCollapsed && delta > 0) {
+                workspaceLayout.leftCollapsed = false;
+                workspaceLayout.leftWidth = LAYOUT_DEFAULTS.leftMin;
+            } else {
+                const candidate = workspaceLayout.leftWidth + delta;
+                if (candidate < LAYOUT_DEFAULTS.leftSnapCollapse) {
+                    workspaceLayout.leftCollapsed = true;
+                } else {
+                    workspaceLayout.leftCollapsed = false;
+                    workspaceLayout.leftWidth = clampNumber(candidate, LAYOUT_DEFAULTS.leftMin, bounds.maxLeft);
+                }
+            }
+        } else {
+            const rightDelta = -delta;
+            if (workspaceLayout.rightCollapsed && rightDelta > 0) {
+                workspaceLayout.rightCollapsed = false;
+                workspaceLayout.rightWidth = LAYOUT_DEFAULTS.rightMin;
+            } else {
+                const candidate = workspaceLayout.rightWidth + rightDelta;
+                if (candidate < LAYOUT_DEFAULTS.rightSnapCollapse) {
+                    workspaceLayout.rightCollapsed = true;
+                } else {
+                    workspaceLayout.rightCollapsed = false;
+                    workspaceLayout.rightWidth = clampNumber(candidate, LAYOUT_DEFAULTS.rightMin, bounds.maxRight);
+                }
+            }
+        }
+        applyWorkspaceLayout();
+        saveWorkspaceLayout();
+    }
+});
+
+let activeDrag = null;
+
+document.addEventListener('pointerdown', (event) => {
+    const target = event.target;
+    if (!(target instanceof HTMLElement)) {
+        return;
+    }
+    const resizer = target.closest('[data-resizer]');
+    if (!(resizer instanceof HTMLElement) || event.button !== 0) {
+        return;
+    }
+    if (window.innerWidth <= 720) {
+        return;
+    }
+    const side = resizer.dataset.resizer;
+    const shell = document.getElementById('adda-workspace-shell');
+    if (!shell || (side !== 'left' && side !== 'right')) {
+        return;
+    }
+
+    event.preventDefault();
+    if (typeof resizer.setPointerCapture === 'function') {
+        try {
+            resizer.setPointerCapture(event.pointerId);
+        } catch (_) {}
+    }
+
+    resizer.classList.add('is-active');
+    document.body.classList.add('adda-is-resizing');
+    activeDrag = { side, resizer, shell, pointerId: event.pointerId };
+});
+
+document.addEventListener('pointermove', (event) => {
+    if (!activeDrag) {
+        return;
+    }
+
+    const rect = activeDrag.shell.getBoundingClientRect();
+    const bounds = getViewportBounds();
+
+    if (activeDrag.side === 'left') {
+        const raw = Math.round(event.clientX - rect.left);
+        if (bounds.isTablet) {
+            if (raw < 44) {
+                workspaceLayout.leftCollapsed = true;
+            } else if (raw < 120) {
+                workspaceLayout.leftCollapsed = false;
+                document.documentElement.dataset.tabletExpanded = 'false';
+                document.body.classList.remove('adda-sidebar-collapsed');
+            } else {
+                workspaceLayout.leftCollapsed = false;
+                document.documentElement.dataset.tabletExpanded = 'true';
+                document.body.classList.add('adda-sidebar-collapsed');
+                workspaceLayout.leftWidth = clampNumber(raw, 160, bounds.maxLeft);
+            }
+        } else if (raw < LAYOUT_DEFAULTS.leftSnapCollapse) {
+            workspaceLayout.leftCollapsed = true;
+        } else {
+            workspaceLayout.leftCollapsed = false;
+            workspaceLayout.leftWidth = clampNumber(raw, LAYOUT_DEFAULTS.leftMin, bounds.maxLeft);
+        }
+    } else if (activeDrag.side === 'right' && !bounds.isTablet) {
+        const raw = Math.round(rect.right - event.clientX);
+        if (raw < LAYOUT_DEFAULTS.rightSnapCollapse) {
+            workspaceLayout.rightCollapsed = true;
+        } else {
+            workspaceLayout.rightCollapsed = false;
+            workspaceLayout.rightWidth = clampNumber(raw, LAYOUT_DEFAULTS.rightMin, bounds.maxRight);
+        }
+    }
+
+    applyWorkspaceLayout();
+});
+
+function finishDrag() {
+    if (!activeDrag) {
+        return;
+    }
+    activeDrag.resizer.classList.remove('is-active');
+    document.body.classList.remove('adda-is-resizing');
+    activeDrag = null;
+    saveWorkspaceLayout();
+}
+
+document.addEventListener('pointerup', finishDrag);
+document.addEventListener('pointercancel', finishDrag);
+
+document.addEventListener('dblclick', (event) => {
+    const target = event.target;
+    if (!(target instanceof HTMLElement)) {
+        return;
+    }
+    const resizer = target.closest('[data-resizer]');
+    if (!(resizer instanceof HTMLElement)) {
+        return;
+    }
+    if (resizer.dataset.resizer === 'left') {
+        workspaceLayout.leftCollapsed = false;
+        workspaceLayout.leftWidth = LAYOUT_DEFAULTS.leftWidth;
+        if (window.innerWidth <= 1100 && window.innerWidth > 720) {
+            document.documentElement.dataset.tabletExpanded = 'false';
+            document.body.classList.remove('adda-sidebar-collapsed');
+        }
+    } else if (resizer.dataset.resizer === 'right') {
+        workspaceLayout.rightCollapsed = false;
+        workspaceLayout.rightWidth = LAYOUT_DEFAULTS.rightWidth;
+    }
+    applyWorkspaceLayout();
+    saveWorkspaceLayout();
 });
