@@ -118,6 +118,7 @@ class FeedService
 
             $query->where(function (Builder $q) use ($viewer, $followedIds): void {
                 $q->where('posts.user_id', $viewer->id)
+                    ->orWhereNotNull('posts.group_id')
                     ->orWhere(function (Builder $pub): void {
                         $pub->whereIn('posts.visibility', ['public', 'community'])
                             ->whereDoesntHave('author.privacySettings', fn (Builder $p) => $p
@@ -151,7 +152,10 @@ class FeedService
                 }
             }
         } else {
-            $query->whereIn('posts.visibility', ['public', 'community'])
+            $query->where(function (Builder $q): void {
+                $q->whereIn('posts.visibility', ['public', 'community'])
+                    ->orWhereNotNull('posts.group_id');
+            })
                 ->whereDoesntHave('author.privacySettings', fn (Builder $p) => $p
                     ->where('is_private', true)
                     ->orWhere('profile_visibility', '!=', 'public')

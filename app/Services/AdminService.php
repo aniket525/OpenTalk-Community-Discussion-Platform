@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Enums\UserRole;
 use App\Models\Category;
+use App\Models\Community;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -33,6 +34,18 @@ class AdminService
 
             $this->syncCategoryModerators($category, $moderatorIds, $assignedBy);
 
+            Community::updateOrCreate(
+                ['category_id' => $category->id],
+                [
+                    'name' => $category->name,
+                    'slug' => $category->slug,
+                    'description' => $category->description,
+                    'icon_color' => $category->color ?: '#0a99ff',
+                    'is_active' => $category->is_active,
+                    'created_by' => $assignedBy->id,
+                ]
+            );
+
             return $category;
         });
     }
@@ -60,6 +73,17 @@ class AdminService
             if ($moderatorIds !== null) {
                 $this->syncCategoryModerators($category, $moderatorIds, $assignedBy);
             }
+
+            Community::updateOrCreate(
+                ['category_id' => $category->id],
+                [
+                    'name' => $category->name,
+                    'slug' => $category->slug,
+                    'description' => $category->description,
+                    'icon_color' => $category->color ?: '#0a99ff',
+                    'is_active' => $category->is_active,
+                ]
+            );
 
             return $category;
         });

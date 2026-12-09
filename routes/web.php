@@ -4,8 +4,11 @@ use App\Http\Controllers\AccountController;
 use App\Http\Controllers\AdminController;
 use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\CommentController;
+use App\Http\Controllers\CommunityController;
 use App\Http\Controllers\ExploreController;
 use App\Http\Controllers\FollowController;
+use App\Http\Controllers\GroupController;
+use App\Http\Controllers\GroupModerationController;
 use App\Http\Controllers\HashtagController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\ModerationController;
@@ -23,6 +26,11 @@ use Illuminate\Support\Facades\Route;
 Route::get('/', [HomeController::class, 'index'])->name('home');
 Route::get('/categories/{category:slug}', [CategoryController::class, 'show'])->name('categories.show');
 Route::get('/explore', [ExploreController::class, 'index'])->name('explore.index');
+Route::get('/communities', [CommunityController::class, 'index'])->name('communities.index');
+Route::get('/communities/{community:slug}', [CommunityController::class, 'show'])->name('communities.show');
+Route::get('/groups', [GroupController::class, 'index'])->name('groups.index');
+Route::get('/groups/create', [GroupController::class, 'create'])->middleware(['auth', 'verified', 'not.suspended'])->name('groups.create');
+Route::get('/groups/{group:slug}', [GroupController::class, 'show'])->name('groups.show');
 Route::get('/search', [SearchController::class, 'index'])
     ->middleware('throttle:search')
     ->name('search.index');
@@ -61,6 +69,32 @@ Route::middleware(['auth', 'verified', 'not.suspended'])->group(function () {
     Route::post('/hashtag/{hashtag}/follow', [HashtagController::class, 'toggleFollow'])
         ->middleware('throttle:voting')
         ->name('hashtags.follow');
+
+    Route::post('/communities/{community:slug}/join', [CommunityController::class, 'toggleMembership'])
+        ->middleware('throttle:voting')
+        ->name('communities.join');
+
+    Route::post('/groups', [GroupController::class, 'store'])
+        ->middleware('throttle:posting')
+        ->name('groups.store');
+    Route::get('/groups/{group:slug}/edit', [GroupController::class, 'edit'])->name('groups.edit');
+    Route::put('/groups/{group:slug}', [GroupController::class, 'update'])->name('groups.update');
+    Route::delete('/groups/{group:slug}', [GroupController::class, 'destroy'])->name('groups.destroy');
+    Route::post('/groups/{group:slug}/join', [GroupController::class, 'join'])
+        ->middleware('throttle:voting')
+        ->name('groups.join');
+    Route::post('/groups/{group:slug}/leave', [GroupController::class, 'leave'])->name('groups.leave');
+    Route::post('/group-invitations/{invitation}/respond', [GroupController::class, 'respondInvite'])->name('groups.invitations.respond');
+
+    Route::post('/groups/{group:slug}/requests/{joinRequest}/approve', [GroupModerationController::class, 'approveRequest'])->name('groups.requests.approve');
+    Route::post('/groups/{group:slug}/requests/{joinRequest}/reject', [GroupModerationController::class, 'rejectRequest'])->name('groups.requests.reject');
+    Route::post('/groups/{group:slug}/invite', [GroupModerationController::class, 'invite'])->name('groups.invite');
+    Route::patch('/groups/{group:slug}/members/{user}/role', [GroupModerationController::class, 'assignRole'])->name('groups.members.role');
+    Route::post('/groups/{group:slug}/members/{user}/moderate', [GroupModerationController::class, 'moderateMember'])->name('groups.members.moderate');
+    Route::post('/groups/{group:slug}/announcements', [GroupModerationController::class, 'storeAnnouncement'])->name('groups.announcements.store');
+    Route::post('/groups/{group:slug}/rules', [GroupModerationController::class, 'storeRule'])->name('groups.rules.store');
+    Route::post('/groups/{group:slug}/posts/{post}/pin', [GroupModerationController::class, 'togglePinPost'])->name('groups.posts.pin');
+    Route::post('/groups/{group:slug}/posts/{post}/remove', [GroupModerationController::class, 'removePost'])->name('groups.posts.remove');
     Route::get('/threads/create', [ThreadController::class, 'create'])->name('threads.create');
     Route::post('/threads', [ThreadController::class, 'store'])
         ->middleware('throttle:posting')
