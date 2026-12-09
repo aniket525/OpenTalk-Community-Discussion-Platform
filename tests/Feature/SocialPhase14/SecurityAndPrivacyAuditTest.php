@@ -514,3 +514,134 @@ test('group admins cannot demote peer admins, banned users cannot accept old inv
     ]);
     expect((bool) $post->fresh()->is_pinned)->toBeFalse();
 });
+
+test('deactivated accounts cannot access followers or following lists and other users receive not found', function () {
+    $deactivated = User::factory()->create(['username' => 'deact_follow_14', 'is_active' => false]);
+    $active = User::factory()->create(['username' => 'active_follow_14', 'is_active' => true]);
+
+    UserFollower::create([
+        'follower_id' => $active->id,
+        'following_id' => $deactivated->id,
+        'status' => 'accepted',
+        'accepted_at' => now(),
+    ]);
+
+    // Deactivated account attempting to access its own followers list is logged out and redirected to login
+    $this->actingAs($deactivated)
+        ->get(route('follows.followers', $deactivated))
+        ->assertRedirect(route('login'));
+    $this->assertGuest();
+
+    // Deactivated account attempting to access its own following list is logged out and redirected to login
+    $this->actingAs($deactivated)
+        ->get(route('follows.following', $deactivated))
+        ->assertRedirect(route('login'));
+    $this->assertGuest();
+
+    // Deactivated account attempting to access another user's followers/following lists is also rejected
+    $this->actingAs($deactivated)
+        ->get(route('follows.followers', $active))
+        ->assertRedirect(route('login'));
+    $this->assertGuest();
+
+    // Deactivated account attempting to access follow requests is logged out and redirected
+    $this->actingAs($deactivated)
+        ->get(route('follows.requests'))
+        ->assertRedirect(route('login'));
+    $this->assertGuest();
+
+    // Another active user or guest requesting the deactivated user's follow lists receives 404
+    $this->actingAs($active)
+        ->get(route('follows.followers', $deactivated))
+        ->assertNotFound();
+    $this->actingAs($active)
+        ->get(route('follows.following', $deactivated))
+        ->assertNotFound();
+    $this->get(route('follows.followers', $deactivated))->assertNotFound();
+    $this->get(route('follows.following', $deactivated))->assertNotFound();
+
+    // Legitimate active user can access their own followers and following lists
+    $this->actingAs($active)->get(route('follows.followers', $active))->assertOk();
+    $this->actingAs($active)->get(route('follows.following', $active))->assertOk();
+});
+
+test('group image update rolls back database and cleans orphaned uploads on failure without losing previous images', function () {
+    Storage::fake('public');
+
+    $owner = User::factory()->create(['username' => 'grp_tx_owner_14']);
+    $groupService = app(GroupService::class);
+
+    $group = $groupService->createGroup(
+        $owner,
+        [
+            'name' => 'Tx Image Guild',
+            'description' => 'Initial description',
+            'visibility' => GroupVisibility::Public->value,
+        ],
+        phase14PngUpload('initial-avatar.png'),
+        phase14PngUpload('initial-cover.png')
+    );
+
+    $initialAvatar = $group->avatar_path;
+    $initialCover = $group->cover_path;
+
+    expect($initialAvatar)->not->toBeNull()
+        ->and($initialCover)->not->toBeNull();
+
+    Storage::disk('public')->assertExists($initialAvatar);
+    Storage::disk('public')->assertExists($initialCover);
+
+    $shouldFail = true;
+    Group::saving(function () use (&$shouldFail): void {
+        if ($shouldFail) {
+            throw new RuntimeException('Simulated DB failure after image upload');
+        }
+    });
+
+    expect(fn () => $groupService->updateGroup(
+        $group,
+        [
+            'name' => 'Should Rollback Name',
+            'description' => 'Should rollback desc',
+            'visibility' => GroupVisibility::Public->value,
+        ],
+        phase14PngUpload('failed-avatar.png'),
+        phase14PngUpload('failed-cover.png')
+    ))->toThrow(RuntimeException::class, 'Simulated DB failure after image upload');
+
+    // Database record must remain unchanged
+    $freshGroup = $group->fresh();
+    expect($freshGroup->name)->toBe('Tx Image Guild')
+        ->and($freshGroup->avatar_path)->toBe($initialAvatar)
+        ->and($freshGroup->cover_path)->toBe($initialCover);
+
+    // Previous images remain intact and no orphaned upload files remain
+    Storage::disk('public')->assertExists($initialAvatar);
+    Storage::disk('public')->assertExists($initialCover);
+    expect(Storage::disk('public')->allFiles('groups'))
+        ->toHaveCount(2)
+        ->toContain($initialAvatar, $initialCover);
+
+    // Subsequent valid update commits cleanly and deletes previous images
+    $shouldFail = false;
+    $updated = $groupService->updateGroup(
+        $freshGroup,
+        [
+            'name' => 'Committed Image Guild',
+            'description' => 'Updated desc',
+            'visibility' => GroupVisibility::Public->value,
+        ],
+        phase14PngUpload('new-avatar.png'),
+        phase14PngUpload('new-cover.png')
+    );
+
+    expect($updated->name)->toBe('Committed Image Guild')
+        ->and($updated->avatar_path)->not->toBe($initialAvatar)
+        ->and($updated->cover_path)->not->toBe($initialCover);
+
+    Storage::disk('public')->assertExists($updated->avatar_path);
+    Storage::disk('public')->assertExists($updated->cover_path);
+    Storage::disk('public')->assertMissing($initialAvatar);
+    Storage::disk('public')->assertMissing($initialCover);
+    expect(Storage::disk('public')->allFiles('groups'))->toHaveCount(2);
+});
