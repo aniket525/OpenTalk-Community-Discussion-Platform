@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Models\Category;
+use App\Models\Community;
 use Illuminate\Database\Seeder;
 
 class CategorySeeder extends Seeder
@@ -51,13 +52,24 @@ class CategorySeeder extends Seeder
         ];
 
         foreach ($categories as $category) {
-            Category::query()->updateOrCreate(
+            $record = Category::query()->updateOrCreate(
                 ['slug' => $category['slug']],
                 [
                     'name' => $category['name'],
                     'description' => $category['description'],
                     'color' => $category['color'],
                     'sort_order' => $category['sort_order'],
+                    'is_active' => true,
+                ]
+            );
+
+            Community::query()->updateOrCreate(
+                ['category_id' => $record->id],
+                [
+                    'name' => $record->name,
+                    'slug' => $record->slug,
+                    'description' => $record->description,
+                    'icon_color' => $record->color,
                     'is_active' => true,
                 ]
             );

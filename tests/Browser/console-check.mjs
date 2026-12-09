@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -22,8 +22,22 @@ async function waitForHttp(url, timeoutMs = 15000) {
     throw new Error(`Timed out waiting for ${url}`);
 }
 
+const tempDbPath = path.join(os.tmpdir(), `adda-browser-${Date.now()}.sqlite`);
+fs.writeFileSync(tempDbPath, '');
+
+const dbEnv = {
+    ...process.env,
+    DB_CONNECTION: 'sqlite',
+    DB_DATABASE: tempDbPath,
+    SESSION_DRIVER: 'file',
+};
+
+execFileSync('php', ['artisan', 'migrate', '--force'], { cwd: APP_DIR, env: dbEnv, stdio: 'pipe' });
+execFileSync('php', ['artisan', 'db:seed', '--force'], { cwd: APP_DIR, env: dbEnv, stdio: 'pipe' });
+
 const server = spawn('php', ['artisan', 'serve', '--host=127.0.0.1', '--port=8099'], {
     cwd: APP_DIR,
+    env: dbEnv,
     stdio: 'ignore',
 });
 
@@ -107,6 +121,12 @@ try {
 
     const publicRoutes = [
         '/',
+        '/explore',
+        '/communities',
+        '/communities/engineering',
+        '/groups',
+        '/groups/adda-systems-builders',
+        '/hashtag/laravel',
         '/categories/engineering',
         '/threads/welcome-to-adda-community-guidelines',
         '/search?q=Adda',
@@ -117,7 +137,7 @@ try {
     ];
 
     const report = [];
-    for (const width of [1280, 360]) {
+    for (const width of [1280, 900, 360]) {
         await send('Emulation.setDeviceMetricsOverride', {
             width,
             height: 800,
@@ -135,7 +155,7 @@ try {
         }
     }
 
-    // Sign in as seeded local demo admin to check authenticated pages as well
+    // Sign in as seeded local demo admin to check authenticated pages
     await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
     await navigateAndWait(`${APP_URL}/login`);
     await send('Runtime.evaluate', {
@@ -149,6 +169,11 @@ try {
 
     const authRoutes = [
         '/threads/create',
+        '/groups/create',
+        '/messages',
+        '/bookmarks',
+        '/settings',
+        '/settings?tab=appearance',
         '/account',
         '/notifications',
         '/moderation',
@@ -187,4 +212,7 @@ try {
     server.kill();
     await sleep(300);
     fs.rmSync(userDataDir, { recursive: true, force: true });
+    if (fs.existsSync(tempDbPath)) {
+        fs.unlinkSync(tempDbPath);
+    }
 }

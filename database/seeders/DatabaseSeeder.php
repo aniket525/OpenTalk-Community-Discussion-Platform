@@ -18,6 +18,7 @@ class DatabaseSeeder extends Seeder
         if (! app()->isProduction()) {
             $this->call([
                 ForumDemoSeeder::class,
+                SocialDemoSeeder::class,
             ]);
         }
     }

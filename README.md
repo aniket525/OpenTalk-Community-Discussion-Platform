@@ -1,16 +1,53 @@
-# Adda – Online Community Forum
+# ADDA – Social Networking & Community Discussion Platform
 
-Adda is a community discussion platform built with Laravel 12, Blade, Livewire, MySQL/MariaDB, Vite, and Pest. It pairs a high-contrast dark interface (`Schibsted Grotesk`, `#000000` background, `#242424` hairline dividers, `#0a99ff` accent) with role-based permissions, category-scoped moderation, and an immutable audit log.
+ADDA is a social networking and community discussion platform built on **Laravel 12**, **Blade**, **Livewire 4**, **Vite**, **MySQL / MariaDB**, and **Pest**. It combines an X-inspired three-column timeline and hashtag discovery experience with structured Reddit-style topic communities, member-created Discord-style groups, private one-to-one messaging, and role-scoped moderation.
 
 ---
 
 ## Stack
 
 - **Backend:** PHP 8.2+, Laravel 12 (`laravel/framework ^12.0`)
-- **Authentication:** Laravel Fortify (`laravel/fortify ^1.45`) with email verification, password reset, and login rate limiting
-- **Interactivity:** Livewire 4 (`livewire/livewire ^4.4`) + Vite (`vite ^6.0`)
-- **Database:** MySQL / MariaDB (local development), SQLite `:memory:` (automated Pest test suite)
-- **Testing & Quality:** Pest 3 (`pestphp/pest ^3.8`, `pestphp/pest-plugin-laravel ^3.2`), Laravel Pint
+- **Authentication:** Laravel Fortify (`laravel/fortify ^1.45`) with username/email login, email verification, password recovery, session management, account deactivation, and deletion requests
+- **Interactivity:** Blade + Livewire 4 (`livewire/livewire ^4.4`) + Vite (`vite ^6.0`)
+- **Database:** MySQL / MariaDB (local development on port `3307`), SQLite `:memory:` (automated Pest test suite)
+- **Testing & Code Style:** Pest 3 (`pestphp/pest ^3.8`, `pestphp/pest-plugin-laravel ^3.2`), Laravel Pint
+
+---
+
+## Folder Structure
+
+```text
+Adda/
+├── app/
+│   ├── Actions/Fortify/       # Registration, password validation, resets, profile info updates
+│   ├── Console/Commands/      # Interactive first-admin command (adda:create-admin)
+│   ├── Enums/                 # UserRole, GroupRole, GroupVisibility, ProfileRoleKey, ModerationAction, ReportStatus
+│   ├── Http/Controllers/      # Thin controllers for feeds, profiles, hashtags, explore, search, communities, groups, DMs, settings, moderation, admin
+│   ├── Http/Middleware/       # Registration toggle, role checks, suspension enforcement, active session tracking
+│   ├── Http/Requests/         # Form Request validation classes
+│   ├── Livewire/              # Livewire interactive components (PostVote)
+│   ├── Models/                # Eloquent models for social graph, posts, discussions, communities, groups, DMs, preferences, audit logs
+│   ├── Notifications/         # Database notifications (replies, comments, mentions, likes, reposts, follows, groups, messages, moderation)
+│   ├── Policies/              # Server-side authorization policies (GroupPolicy, PostPolicy, ThreadPolicy, UserPolicy, ReportPolicy, MessagePolicy, etc.)
+│   └── Services/              # Business logic (FeedService, SocialPostService, HashtagService, ProfileService, MediaUploadService, FollowService, CommunityService, GroupService, MessagingService, SearchService, ModerationService, AdminService, AccountLifecycleService, SettingService)
+├── database/
+│   ├── factories/             # Model factories
+│   ├── migrations/            # Reversible core + social schema migrations
+│   └── seeders/               # CategorySeeder (categories + communities), ForumDemoSeeder, SocialDemoSeeder
+├── docs/
+│   └── TRANSFORMATION_PLAN.md # Phased architecture & transformation roadmap
+├── resources/
+│   ├── css/                   # X-inspired 3-column dark/light/system design system (forum.css)
+│   ├── js/                    # Progressive client behaviors (password toggle, previews, drawer/theme, copy link)
+│   └── views/                 # Blade templates and components across all modules
+├── routes/
+│   └── web.php                # Named routes with auth, verification, suspension, and rate-limiter middleware
+└── tests/
+    ├── Browser/               # Headless Microsoft Edge console & responsive layout verifier
+    ├── Feature/Phase1..6/     # Core forum & administration tests
+    ├── Feature/SocialPhase2..12/ # Social platform, profile, feed, hashtag, explore, follow, group, DM, bookmark, settings & admin tests
+    └── Unit/                  # Unit tests
+```
 
 ---
 
@@ -18,50 +55,49 @@ Adda is a community discussion platform built with Laravel 12, Blade, Livewire, 
 
 | Role | Capabilities |
 | --- | --- |
-| **Guest** | Browse active categories, read public discussions, search public threads, view public profiles |
-| **Member** | Create threads, post replies, comment on posts, vote (`+1`/`-1`), report content, edit/soft-delete own content, manage profile and notifications |
-| **Moderator** | Everything Member can do, plus hide/restore content, pin/unpin and lock/unlock threads, resolve/dismiss reports, and suspend/unsuspend members **only within assigned categories** |
-| **Admin** | Global moderation permissions plus category management, user search, role assignment, platform settings, and viewing the moderation audit log |
+| **Guest** | Browse public timeline, explore page, active communities, public groups, hashtags, categories, threads, search, and public profiles |
+| **Member** | Create posts (with images, hashtags, mentions, quotes) & threads, comment/reply, like/repost/bookmark, follow users & hashtags, join/create groups, message members, manage settings, report content |
+| **Moderator** | Member permissions plus global report triage for uncategorized content, warnings, and category-scoped thread/post/comment moderation & member suspensions |
+| **Admin** | Global moderation, category & community syncing, user search & role management, platform settings, account restoration, and full audit log inspection |
+| **Super Admin** | Full platform authority including managing Admin & Super Admin tier assignments |
 
 ---
 
-## Features
+## Database Tables
 
-- **Authentication & Account Security:** Registration, login, email verification, password reset, profile updates, and suspension enforcement (`not.suspended` middleware + Policy checks).
-- **Discussions:** Circular category browsing, row-based thread listings, sorting (`latest`, `popular`, `newest`, `replies`), pagination, opening post bound to its thread, chronological replies, post comments, soft deletes, and CommonMark GFM Markdown sanitization (`html_input => 'strip'`, unsafe link blocking).
-- **Interactive Voting:** Livewire `+1`/`-1` voting with vote changing/removal, `UNIQUE(post_id, user_id)` database constraint, transactional score synchronization, and rate limiting.
-- **Search, Notifications & Profiles:** Parameterized search across titles, posts, and categories with escaped `<mark>` highlights; database notifications for replies, comments, moderation actions, and suspensions; public profiles (`/u/{username}`) without exposing email addresses.
-- **Reporting, Moderation & Administration:** Rate-limited reporting (`threads`, `posts`, `comments`), category-scoped moderation queue, temporary or explicit permanent (`is_permanently_suspended`) member suspensions, append-only `moderation_logs`, dynamic platform settings (`site_name`, `site_tagline`, `registration_enabled`, `threads_per_page`), and admin panels.
+- **Core & Auth:** `users`, `password_reset_tokens`, `sessions`, `user_sessions`, `settings`
+- **Profiles:** `user_profiles`, `profile_roles`, `user_interests`, `user_skills`, `profile_privacy_settings`
+- **Discussions & Social Posts:** `categories`, `category_moderator`, `threads`, `posts`, `post_media`, `comments`, `votes`, `post_likes`, `reposts`, `bookmarks`
+- **Discovery & Graph:** `hashtags`, `post_hashtags`, `user_hashtags`, `user_followers`, `muted_words`, `blocked_users`
+- **Communities & Groups:** `communities`, `community_members`, `groups`, `group_members`, `group_join_requests`, `group_invitations`, `group_announcements`, `group_rules`, `group_moderation_logs`
+- **Messaging & Notifications:** `conversations`, `conversation_members`, `messages`, `notifications`, `notification_preferences`, `user_preferences`
+- **Safety & Audit:** `reports`, `moderation_logs`, `user_warnings`
 
 ---
 
-## Local Setup
+## Local Setup & Execution
 
 ### 1. Prerequisites
 
-- PHP 8.2+ with `pdo_mysql`, `pdo_sqlite`, `mbstring`, `openssl`, `fileinfo`, `curl`, `zip`
+- PHP 8.2+ (`pdo_mysql`, `pdo_sqlite`, `mbstring`, `openssl`, `fileinfo`, `curl`, `zip`)
 - Composer 2+
 - Node.js 20+ and npm
-- MySQL 8+ or MariaDB 10.4+
+- MySQL 8+ or MariaDB 10.4+ (e.g., XAMPP MariaDB on port `3307`)
 
-### 2. Install Dependencies
+### 2. Install & Configure
 
 ```bash
 composer install
 npm install
-```
-
-### 3. Configure Environment
-
-```bash
 cp .env.example .env
 php artisan key:generate
+php artisan storage:link
 ```
 
-Update `.env` with your local MySQL/MariaDB database settings (do not commit `.env` or secrets):
+Configure `.env` with your local database credentials (never commit `.env` or secrets):
 
 ```env
-APP_NAME=Adda
+APP_NAME=ADDA
 DB_CONNECTION=mysql
 DB_HOST=127.0.0.1
 DB_PORT=3307
@@ -70,103 +106,46 @@ DB_USERNAME=root
 DB_PASSWORD=
 ```
 
-Create the empty `adda` database in MySQL/MariaDB (`CREATE DATABASE IF NOT EXISTS adda CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;`).
-
-### 4. Migrate & Seed
+Ensure the `adda` database exists (`CREATE DATABASE IF NOT EXISTS adda CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;`), then run:
 
 ```bash
 php artisan migrate
 php artisan db:seed
-```
-
-- `CategorySeeder` creates the default categories (`General`, `Engineering`, `Design`, `Community`, `Feedback`).
-- `ForumDemoSeeder` only runs when `APP_ENV` is not `production`, seeding sample members, category moderators, threads, posts, comments, votes, reports, moderation logs, and a sample notification.
-
-### 5. Build Frontend Assets & Run Locally
-
-```bash
 npm run build
 php artisan serve
 ```
 
-For active frontend development, run Vite dev server alongside Artisan:
-
-```bash
-composer run dev
-```
+Visit `http://127.0.0.1:8000` in your browser.
 
 ---
 
 ## Creating the First Administrator Safely
 
-Never hardcode admin passwords or rely on demo seeders in production. Adda provides an interactive Artisan command that prompts for hidden password input, validates inputs, verifies the email address, and refuses to run if an administrator account already exists:
+Never hardcode admin passwords or rely on demo accounts in production. Run the interactive command:
 
 ```bash
 php artisan adda:create-admin
 ```
 
-You will be prompted interactively for:
-
-1. Display name
-2. Username (3–32 characters, letters/numbers/hyphens/underscores)
-3. Email address
-4. Password (hidden input, minimum 8 characters) and confirmation
-
-Additional administrators can be promoted later from **Admin → Users & Roles** (protected against removing the last administrator).
+You will be prompted for display name, username, email address, and a hidden password (minimum 8 characters).
 
 ---
 
-## Testing & Verification
+## Testing & Quality Checks
 
-Automated tests use SQLite `:memory:` configured in `phpunit.xml` so your local MySQL database is never modified during test runs:
+Automated tests run on SQLite `:memory:` (`phpunit.xml`) so local MySQL data stays untouched:
 
 ```bash
 php artisan test
 ./vendor/bin/pint --test
 npm run build
-```
-
-If Microsoft Edge is installed on Windows, you can also run the headless browser console/layout check against a local build:
-
-```bash
 node tests/Browser/console-check.mjs
 ```
 
 ---
 
-## Production Deployment Steps
+## Known Limitations
 
-1. Set environment values on the server (never commit `.env`):
-   - `APP_ENV=production`
-   - `APP_DEBUG=false`
-   - `APP_URL=https://your-domain.example`
-   - Configure production `DB_*`, `MAIL_*`, `SESSION_SECURE_COOKIE=true`, and `QUEUE_CONNECTION` settings.
-2. Install production dependencies and build assets:
-   ```bash
-   composer install --no-dev --optimize-autoloader
-   npm ci
-   npm run build
-   ```
-3. Run migrations and seed base categories only:
-   ```bash
-   php artisan migrate --force
-   php artisan db:seed --class=CategorySeeder --force
-   ```
-4. Create the first administrator interactively:
-   ```bash
-   php artisan adda:create-admin
-   ```
-5. Cache framework configuration and run a queue worker if mail/notifications are queued:
-   ```bash
-   php artisan config:cache
-   php artisan route:cache
-   php artisan view:cache
-   ```
-
----
-
-## Security Controls Implemented
-
-- **Authorization:** Laravel Policies (`CategoryPolicy`, `ThreadPolicy`, `PostPolicy`, `CommentPolicy`, `UserPolicy`, `ReportPolicy`, `ModerationLogPolicy`) and route middleware (`auth`, `verified`, `role`, `not.suspended`) enforce server-side access checks, category-level moderator isolation, and role hierarchy rules.
-- **Input & Output Safety:** Form Requests validate payloads server-side; Blade `{{ ... }}` escapes user text; `MarkdownService` strips raw HTML and blocks unsafe URI schemes (`javascript:`, `data:`, `vbscript:`); search uses parameterized queries with escaped `LIKE` wildcards and escapes text before `<mark>` highlighting.
-- **Abuse & Integrity Protections:** CSRF protection on all state-changing forms; named rate limiters (`login`, `posting`, `voting`, `reporting`, `search`, `moderation`); database `UNIQUE(post_id, user_id)` vote constraint; mass-assignment protection on `role`, `is_hidden`, and suspension fields; append-only `ModerationLog` immutability guards.
+- Messaging updates cleanly on request/navigation rather than using an external WebSocket push broker (Pusher/Reverb is intentionally not required out of the box).
+- Optional Google OAuth routes remain disabled (`404`) unless real `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `GOOGLE_REDIRECT_URI` values are supplied in `.env`.
+- Image upload verification uses PHP's native `finfo` and `getimagesize` extensions; server-side image transcoding is not used when PHP GD is absent.
