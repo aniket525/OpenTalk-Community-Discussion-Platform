@@ -10,7 +10,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 
 test('verified member can create social post with image, hashtags, and mentions', function () {
-    Storage::fake('public');
+    Storage::fake(config('adda.media.disk'));
 
     $author = User::factory()->create(['username' => 'nadia_writes']);
     $mentioned = User::factory()->create(['username' => 'rafi_codes']);
@@ -33,7 +33,7 @@ test('verified member can create social post with image, hashtags, and mentions'
         ->and(Hashtag::where('slug', 'artificialintelligence')->value('posts_count'))->toBe(1)
         ->and(Hashtag::where('slug', 'python')->value('posts_count'))->toBe(1);
 
-    Storage::disk('public')->assertExists($post->media->first()->path);
+    Storage::disk(config('adda.media.disk'))->assertExists($post->media->first()->path);
 
     expect($mentioned->notifications()->where('type', SocialInteractionNotification::class)->count())->toBe(1);
 

@@ -2,11 +2,14 @@
 
 namespace App\Http\Requests;
 
+use App\Http\Requests\Concerns\ValidatesMediaUploads;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 class StoreThreadRequest extends FormRequest
 {
+    use ValidatesMediaUploads;
+
     public function authorize(): bool
     {
         return true;
@@ -17,7 +20,7 @@ class StoreThreadRequest extends FormRequest
      */
     public function rules(): array
     {
-        return [
+        return array_merge([
             'category_id' => [
                 'required',
                 'integer',
@@ -25,6 +28,6 @@ class StoreThreadRequest extends FormRequest
             ],
             'title' => ['required', 'string', 'min:5', 'max:180'],
             'body' => ['required', 'string', 'min:10', 'max:20000'],
-        ];
+        ], $this->mediaUploadRules());
     }
 }

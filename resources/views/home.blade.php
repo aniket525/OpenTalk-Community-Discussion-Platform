@@ -32,7 +32,7 @@
 
         @if (! auth()->user()->isSuspended() && $activeTab !== 'discussions')
             <section class="adda-composer" id="composer" aria-label="Create a post">
-                @if ($errors->has('body') || $errors->has('images') || $errors->has('images.*'))
+                @if ($errors->has('body') || $errors->has('media') || $errors->has('media.*') || $errors->has('images') || $errors->has('images.*'))
                     <x-alert type="error">{{ $errors->first() }}</x-alert>
                 @endif
 
@@ -57,18 +57,10 @@
                         >{{ old('body') }}</textarea>
                     </div>
 
-                    <div class="adda-composer-toolbar">
+                    <x-media-upload-field input-id="home-composer-media" label="Photo or video" />
+
+                    <div class="adda-composer-toolbar" style="margin-top: 0.5rem;">
                         <div class="adda-composer-options">
-                            <input
-                                id="composer-images"
-                                name="images[]"
-                                type="file"
-                                multiple
-                                accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
-                                class="adda-input"
-                                style="max-width: 210px; font-size: 0.8rem;"
-                                aria-label="Attach images"
-                            >
 
                             @if ($communities->isNotEmpty())
                                 <select name="community_id" class="adda-input" style="max-width: 170px; font-size: 0.85rem;" aria-label="Community">
@@ -136,7 +128,7 @@
                         <a href="{{ route('categories.show', $category) }}" class="category-circle-link">
                             <span
                                 class="category-circle-orb"
-                                style="background: radial-gradient(circle at 30% 30%, {{ $safeColor }}4d 0%, #09131c 70%, #000000 100%);"
+                                style="background: radial-gradient(circle at 30% 30%, {{ $safeColor }}55 0%, var(--bg-elevated) 72%, var(--bg-canvas) 100%);"
                                 aria-hidden="true"
                             >
                                 {{ $initials }}

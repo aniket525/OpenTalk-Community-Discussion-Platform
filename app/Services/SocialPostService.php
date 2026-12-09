@@ -23,11 +23,11 @@ class SocialPostService
 
     /**
      * @param  array{body: string, community_id?: int|null, group_id?: int|null, parent_id?: int|null, quoted_post_id?: int|null, visibility?: string|null}  $data
-     * @param  list<UploadedFile>  $images
+     * @param  list<UploadedFile>  $files
      */
-    public function createPost(User $author, array $data, array $images = []): Post
+    public function createPost(User $author, array $data, array $files = []): Post
     {
-        return DB::transaction(function () use ($author, $data, $images): Post {
+        return DB::transaction(function () use ($author, $data, $files): Post {
             $communityId = ! empty($data['community_id']) ? (int) $data['community_id'] : null;
             $groupId = ! empty($data['group_id']) ? (int) $data['group_id'] : null;
             $parentId = ! empty($data['parent_id']) ? (int) $data['parent_id'] : null;
@@ -84,18 +84,7 @@ class SocialPostService
                 'visibility' => $visibility,
             ]);
 
-            foreach (array_slice($images, 0, 4) as $index => $image) {
-                if ($image instanceof UploadedFile) {
-                    $stored = $this->media->storeImage($image, 'posts', 4096, 'images');
-                    $post->media()->create([
-                        'disk' => 'public',
-                        'path' => $stored['path'],
-                        'mime_type' => $stored['mime_type'],
-                        'size_bytes' => $stored['size_bytes'],
-                        'sort_order' => $index,
-                    ]);
-                }
-            }
+            $this->media->attachMedia($post, $files, [], 'media');
 
             $this->hashtags->syncPostHashtags($post, $post->body);
 
@@ -125,13 +114,21 @@ class SocialPostService
         });
     }
 
-    public function updatePost(Post $post, string $body): Post
+    /**
+     * @param  list<UploadedFile>  $files
+     * @param  list<int>  $removeMediaIds
+     */
+    public function updatePost(Post $post, string $body, array $files = [], array $removeMediaIds = []): Post
     {
-        return DB::transaction(function () use ($post, $body): Post {
+        return DB::transaction(function () use ($post, $body, $files, $removeMediaIds): Post {
             $post->update([
                 'body' => trim($body),
                 'edited_at' => now(),
             ]);
+
+            if (! empty($files) || ! empty($removeMediaIds)) {
+                $this->media->attachMedia($post, $files, $removeMediaIds, 'media');
+            }
 
             $this->hashtags->syncPostHashtags($post, $post->body);
 

@@ -136,27 +136,96 @@ try {
         '/forgot-password',
     ];
 
+    const viewports = [
+        { width: 1920, height: 1080, mobile: false },
+        { width: 1600, height: 900, mobile: false },
+        { width: 1366, height: 768, mobile: false },
+        { width: 1280, height: 720, mobile: false },
+        { width: 1024, height: 768, mobile: false },
+        { width: 768, height: 1024, mobile: false },
+        { width: 430, height: 932, mobile: true },
+        { width: 390, height: 844, mobile: true },
+        { width: 375, height: 812, mobile: true },
+        { width: 360, height: 800, mobile: true },
+    ];
+
     const report = [];
-    for (const width of [1280, 900, 360]) {
+    const layoutIssues = [];
+
+    for (const vp of viewports) {
         await send('Emulation.setDeviceMetricsOverride', {
-            width,
-            height: 800,
+            width: vp.width,
+            height: vp.height,
             deviceScaleFactor: 1,
-            mobile: width <= 400,
+            mobile: vp.mobile,
         });
 
-        for (const route of publicRoutes) {
+        const routesForVp = vp.width === 1280 || vp.width === 768 || vp.width === 360
+            ? publicRoutes
+            : ['/', '/explore', '/u/ananya', '/threads/welcome-to-adda-community-guidelines'];
+
+        for (const route of routesForVp) {
             await navigateAndWait(`${APP_URL}${route}`);
             const evalRes = await send('Runtime.evaluate', {
-                expression: 'JSON.stringify({ title: document.title, scrollWidth: document.documentElement.scrollWidth, innerWidth: window.innerWidth })',
+                expression: `JSON.stringify((() => {
+                    const left = document.getElementById('adda-left-sidebar');
+                    const leftInner = left?.querySelector('.adda-sidebar-left-inner');
+                    const right = document.querySelector('.adda-sidebar-right');
+                    const isDesktop = window.innerWidth >= 1280;
+                    const badScrollContainers = [];
+                    if (isDesktop) {
+                        for (const [name, el] of [['left', left], ['leftInner', leftInner], ['right', right]]) {
+                            if (el) {
+                                const ov = getComputedStyle(el).overflowY;
+                                if ((ov === 'auto' || ov === 'scroll') && el.scrollHeight > el.clientHeight + 2) {
+                                    badScrollContainers.push(name);
+                                }
+                            }
+                        }
+                    }
+                    return {
+                        title: document.title,
+                        theme: document.documentElement.dataset.theme,
+                        scrollWidth: document.documentElement.scrollWidth,
+                        innerWidth: window.innerWidth,
+                        badScrollContainers,
+                    };
+                })())`,
                 returnByValue: true,
             });
-            report.push({ width, route, ...JSON.parse(evalRes.result.value) });
+            const data = JSON.parse(evalRes.result.value);
+            report.push({ width: vp.width, route, ...data });
+            if (data.badScrollContainers.length > 0) {
+                layoutIssues.push({ width: vp.width, route, badScrollContainers: data.badScrollContainers });
+            }
         }
     }
 
-    // Sign in as seeded local demo admin to check authenticated pages
-    await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
+    // Verify theme toggle persists across reload in Chrome/Edge
+    await send('Emulation.setDeviceMetricsOverride', { width: 1366, height: 768, deviceScaleFactor: 1, mobile: false });
+    await navigateAndWait(`${APP_URL}/`);
+    await send('Runtime.evaluate', {
+        expression: `document.querySelector('[data-theme-toggle]')?.click();`,
+    });
+    await sleep(600);
+    await send('Page.reload', { ignoreCache: false });
+    await sleep(600);
+    const themeCheckRes = await send('Runtime.evaluate', {
+        expression: `document.documentElement.dataset.theme`,
+        returnByValue: true,
+    });
+    const persistedTheme = themeCheckRes.result.value;
+
+    // Reset theme back to dark
+    if (persistedTheme === 'light') {
+        await send('Runtime.evaluate', {
+            expression: `document.querySelector('[data-theme-toggle]')?.click();`,
+        });
+        await sleep(500);
+    }
+
+    // Sign in as seeded local demo admin to check authenticated pages across desktop & mobile
+    await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
     await navigateAndWait(`${APP_URL}/login`);
     await send('Runtime.evaluate', {
         expression: `
@@ -175,6 +244,7 @@ try {
         '/settings',
         '/settings?tab=appearance',
         '/account',
+        '/u/adda_admin/edit',
         '/notifications',
         '/moderation',
         '/admin',
@@ -184,27 +254,38 @@ try {
         '/admin/audit-logs',
     ];
 
-    for (const route of authRoutes) {
-        await navigateAndWait(`${APP_URL}${route}`);
-        const evalRes = await send('Runtime.evaluate', {
-            expression: 'JSON.stringify({ title: document.title, scrollWidth: document.documentElement.scrollWidth, innerWidth: window.innerWidth })',
-            returnByValue: true,
+    for (const vp of [{ width: 1280, height: 720, mobile: false }, { width: 360, height: 800, mobile: true }]) {
+        await send('Emulation.setDeviceMetricsOverride', {
+            width: vp.width,
+            height: vp.height,
+            deviceScaleFactor: 1,
+            mobile: vp.mobile,
         });
-        report.push({ width: 1280, route, ...JSON.parse(evalRes.result.value) });
+        for (const route of authRoutes) {
+            await navigateAndWait(`${APP_URL}${route}`);
+            const evalRes = await send('Runtime.evaluate', {
+                expression: 'JSON.stringify({ title: document.title, scrollWidth: document.documentElement.scrollWidth, innerWidth: window.innerWidth })',
+                returnByValue: true,
+            });
+            report.push({ width: vp.width, route, ...JSON.parse(evalRes.result.value) });
+        }
     }
 
     ws.close();
 
+    const overflows = report.filter((r) => r.scrollWidth > r.innerWidth);
     console.log(JSON.stringify({
         checkedVisits: report.length,
-        overflows: report.filter((r) => r.scrollWidth > r.innerWidth),
+        persistedThemeAfterReload: persistedTheme,
+        overflows,
+        layoutIssues,
         consoleErrors,
         pageExceptions,
         failedResponses,
         titles: report.filter((r) => r.width === 1280).map((r) => ({ route: r.route, title: r.title })),
     }, null, 2));
 
-    if (consoleErrors.length || pageExceptions.length || failedResponses.length) {
+    if (consoleErrors.length || pageExceptions.length || failedResponses.length || overflows.length || layoutIssues.length || persistedTheme !== 'light') {
         process.exitCode = 1;
     }
 } finally {

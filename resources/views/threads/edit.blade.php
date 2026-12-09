@@ -15,7 +15,7 @@
             <x-alert type="error">{{ $errors->first() }}</x-alert>
         @endif
 
-        <form method="POST" action="{{ route('threads.update', $thread) }}" class="adda-form">
+        <form method="POST" action="{{ route('threads.update', $thread) }}" enctype="multipart/form-data" class="adda-form">
             @csrf
             @method('PUT')
 
@@ -67,6 +67,12 @@
                     <p class="adda-field-error">{{ $message }}</p>
                 @enderror
             </div>
+
+            <x-media-upload-field
+                input-id="thread-edit-media"
+                label="Attach photos or video"
+                :existing-media="$thread->openingPost?->media"
+            />
 
             <div class="adda-form-footer">
                 <button type="submit" class="adda-btn adda-btn--primary" data-loading-text="Saving...">Save changes</button>

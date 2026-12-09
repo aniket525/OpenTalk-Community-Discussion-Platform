@@ -6,14 +6,20 @@ use App\Models\Post;
 use App\Models\Thread;
 use App\Models\User;
 use App\Notifications\ThreadRepliedNotification;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
 class PostService
 {
-    public function createReply(User $author, Thread $thread, string $body): Post
+    public function __construct(private readonly MediaUploadService $media) {}
+
+    /**
+     * @param  list<UploadedFile>  $files
+     */
+    public function createReply(User $author, Thread $thread, string $body, array $files = []): Post
     {
-        $post = DB::transaction(function () use ($author, $thread, $body): Post {
+        $post = DB::transaction(function () use ($author, $thread, $body, $files): Post {
             $post = Post::create([
                 'thread_id' => $thread->id,
                 'user_id' => $author->id,
@@ -21,9 +27,13 @@ class PostService
                 'is_opening' => false,
             ]);
 
+            if (! empty($files)) {
+                $this->media->attachMedia($post, $files, [], 'media');
+            }
+
             $this->syncThreadActivity($thread);
 
-            return $post->load('author');
+            return $post->load(['author', 'media']);
         });
 
         $threadAuthor = $thread->author;
@@ -34,17 +44,28 @@ class PostService
         return $post;
     }
 
-    public function updatePost(Post $post, string $body): Post
+    /**
+     * @param  list<UploadedFile>  $files
+     * @param  list<int>  $removeMediaIds
+     */
+    public function updatePost(Post $post, string $body, array $files = [], array $removeMediaIds = []): Post
     {
-        $nextBody = trim($body);
+        return DB::transaction(function () use ($post, $body, $files, $removeMediaIds): Post {
+            $nextBody = trim($body);
+            $hasMediaChanges = ! empty($files) || ! empty($removeMediaIds);
 
-        if ($post->body !== $nextBody) {
-            $post->body = $nextBody;
-            $post->edited_at = now();
-            $post->save();
-        }
+            if ($post->body !== $nextBody || $hasMediaChanges) {
+                $post->body = $nextBody;
+                $post->edited_at = now();
+                $post->save();
+            }
 
-        return $post;
+            if ($hasMediaChanges) {
+                $this->media->attachMedia($post, $files, $removeMediaIds, 'media');
+            }
+
+            return $post->fresh(['media']);
+        });
     }
 
     public function deletePost(Post $post): void

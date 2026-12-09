@@ -263,8 +263,20 @@
                 <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 0.75rem;">
                     @foreach ($mediaPosts as $post)
                         @foreach ($post->media as $mediaItem)
-                            <div style="border: 1px solid var(--border-hairline); overflow: hidden; aspect-ratio: 1 / 1;">
-                                <img src="{{ $mediaItem->url() }}" alt="{{ $mediaItem->alt_text ?: 'Post attachment' }}" style="width: 100%; height: 100%; object-fit: cover;">
+                            <div style="border: 1px solid var(--border-hairline); overflow: hidden; aspect-ratio: 1 / 1; background: var(--bg-surface);">
+                                @if ($mediaItem->isVideo())
+                                    <video src="{{ $mediaItem->url() }}" controls playsinline preload="metadata" style="width: 100%; height: 100%; object-fit: cover;"></video>
+                                @else
+                                    <button
+                                        type="button"
+                                        class="adda-post-media-trigger"
+                                        style="height: 100%; border-radius: 0;"
+                                        data-lightbox-src="{{ $mediaItem->url() }}"
+                                        data-lightbox-alt="{{ $mediaItem->alt_text ?: 'Post attachment' }}"
+                                    >
+                                        <img src="{{ $mediaItem->url() }}" alt="{{ $mediaItem->alt_text ?: 'Post attachment' }}" style="width: 100%; height: 100%; object-fit: cover;">
+                                    </button>
+                                @endif
                             </div>
                         @endforeach
                     @endforeach

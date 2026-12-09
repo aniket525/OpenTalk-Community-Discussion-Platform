@@ -45,7 +45,10 @@
         @auth
             @if (! auth()->user()->isSuspended())
                 <section class="adda-composer" aria-label="Post in community">
-                    <form method="POST" action="{{ route('social.posts.store') }}" class="adda-form">
+                    @if ($errors->has('body') || $errors->has('media') || $errors->has('media.*') || $errors->has('images') || $errors->has('images.*'))
+                        <x-alert type="error">{{ $errors->first() }}</x-alert>
+                    @endif
+                    <form method="POST" action="{{ route('social.posts.store') }}" enctype="multipart/form-data" class="adda-form">
                         @csrf
                         <input type="hidden" name="community_id" value="{{ $community->id }}">
                         <input type="hidden" name="visibility" value="community">
@@ -53,7 +56,10 @@
                             <label class="skip-link" for="community-post-body">Post to {{ $community->name }}</label>
                             <textarea id="community-post-body" name="body" rows="3" maxlength="500" required class="adda-textarea" placeholder="Share something in {{ $community->name }}..."></textarea>
                         </div>
-                        <button type="submit" class="adda-btn adda-btn--primary">Post to community</button>
+                        <x-media-upload-field input-id="community-composer-media" label="Photo or video" />
+                        <div class="adda-composer-toolbar" style="margin-top: 0.5rem;">
+                            <button type="submit" class="adda-btn adda-btn--primary" data-loading-text="Posting...">Post to community</button>
+                        </div>
                     </form>
                 </section>
             @endif

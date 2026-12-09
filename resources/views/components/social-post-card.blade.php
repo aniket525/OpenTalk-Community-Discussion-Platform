@@ -82,15 +82,7 @@
             {!! $formattedHtml !!}
         </div>
 
-        @if ($post->media->isNotEmpty())
-            <div class="adda-post-media-grid adda-post-media-grid--{{ min($post->media->count(), 4) }}">
-                @foreach ($post->media as $mediaItem)
-                    <a href="{{ $postUrl }}" class="adda-post-media-item">
-                        <img src="{{ $mediaItem->url() }}" alt="{{ $mediaItem->alt_text ?: 'Post image attachment' }}">
-                    </a>
-                @endforeach
-            </div>
-        @endif
+        <x-post-media-gallery :post="$post" />
 
         @if ($post->quotedPost && ! $post->quotedPost->is_hidden)
             <div class="adda-quoted-box">

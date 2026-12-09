@@ -1,14 +1,51 @@
 import './bootstrap';
 
-(() => {
-    try {
-        const match = document.cookie.match(/(?:^|; )adda_theme=([^;]+)/);
-        const cookieTheme = match ? decodeURIComponent(match[1]) : null;
-        if (cookieTheme === 'light' || cookieTheme === 'dark' || cookieTheme === 'system') {
-            document.documentElement.dataset.theme = cookieTheme;
-        }
-    } catch (_) {}
-})();
+function getEffectiveTheme(theme) {
+    if (theme === 'system') {
+        return window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches
+            ? 'light'
+            : 'dark';
+    }
+    return theme === 'light' ? 'light' : 'dark';
+}
+
+function updateThemeLabels(theme) {
+    const effective = getEffectiveTheme(theme);
+    const labelText = effective === 'light' ? 'Dark mode' : 'Light mode';
+    document.querySelectorAll('[data-theme-label]').forEach((el) => {
+        el.textContent = labelText;
+    });
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    updateThemeLabels(document.documentElement.dataset.theme || 'dark');
+});
+
+function closeDrawer() {
+    const sidebar = document.getElementById('adda-left-sidebar');
+    const backdrop = document.getElementById('adda-drawer-backdrop');
+    if (sidebar) {
+        sidebar.classList.remove('is-open');
+    }
+    if (backdrop) {
+        backdrop.classList.remove('is-open');
+    }
+    document.querySelectorAll('[data-drawer-toggle]').forEach((btn) => {
+        btn.setAttribute('aria-expanded', 'false');
+    });
+}
+
+function closeLightbox() {
+    const modal = document.getElementById('adda-lightbox');
+    const img = document.getElementById('adda-lightbox-img');
+    if (modal) {
+        modal.hidden = true;
+    }
+    if (img instanceof HTMLImageElement) {
+        img.src = '';
+        img.alt = '';
+    }
+}
 
 document.addEventListener('submit', (event) => {
     const form = event.target;
@@ -33,29 +70,15 @@ document.addEventListener('submit', (event) => {
             }
         }
     });
-});
 
-document.addEventListener('click', (event) => {
-    const target = event.target;
-    if (!(target instanceof Element)) {
-        return;
+    const hasUploadFiles = Array.from(form.querySelectorAll('input[type="file"]'))
+        .some((input) => input instanceof HTMLInputElement && input.files && input.files.length > 0);
+    if (hasUploadFiles) {
+        const cancelBtn = form.querySelector('[data-upload-cancel]');
+        if (cancelBtn instanceof HTMLButtonElement) {
+            cancelBtn.hidden = false;
+        }
     }
-
-    const toggleButton = target.closest('[data-toggle-password]');
-    if (!(toggleButton instanceof HTMLButtonElement)) {
-        return;
-    }
-
-    const inputId = toggleButton.dataset.togglePassword;
-    const input = inputId ? document.getElementById(inputId) : null;
-    if (!(input instanceof HTMLInputElement)) {
-        return;
-    }
-
-    const nextIsText = input.type === 'password';
-    input.type = nextIsText ? 'text' : 'password';
-    toggleButton.setAttribute('aria-pressed', nextIsText ? 'true' : 'false');
-    toggleButton.textContent = nextIsText ? 'Hide' : 'Show';
 });
 
 document.addEventListener('change', (event) => {
@@ -66,24 +89,179 @@ document.addEventListener('change', (event) => {
 
     const targetId = input.dataset.imagePreview;
     const preview = targetId ? document.getElementById(targetId) : null;
-    if (!(preview instanceof HTMLImageElement) || !input.files || !input.files[0]) {
-        return;
-    }
-
-    const file = input.files[0];
-    if (!file.type.startsWith('image/')) {
-        return;
-    }
-
-    const reader = new FileReader();
-    reader.onload = (e) => {
-        if (typeof e.target?.result === 'string') {
-            preview.src = e.target.result;
-            preview.hidden = false;
+    if (preview instanceof HTMLImageElement && input.files && input.files[0]) {
+        const file = input.files[0];
+        if (file.type.startsWith('image/')) {
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                if (typeof e.target?.result === 'string') {
+                    preview.src = e.target.result;
+                    preview.hidden = false;
+                }
+            };
+            reader.readAsDataURL(file);
         }
-    };
-    reader.readAsDataURL(file);
+    }
+
+    const root = input.closest('[data-media-upload-root]');
+    if (root instanceof HTMLElement) {
+        handleMediaSelection(root, input);
+    }
 });
+
+const mediaSelectionStore = new WeakMap();
+
+function formatBytes(bytes) {
+    if (!Number.isFinite(bytes) || bytes <= 0) {
+        return '0 KB';
+    }
+    if (bytes >= 1024 * 1024) {
+        return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+    }
+    return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
+
+function showUploadError(root, message) {
+    const errEl = root.querySelector('[data-upload-error]');
+    if (errEl instanceof HTMLElement) {
+        errEl.textContent = message;
+        errEl.hidden = !message;
+    }
+}
+
+function syncInputFiles(input, files) {
+    if (typeof DataTransfer === 'undefined') {
+        return;
+    }
+    const dt = new DataTransfer();
+    files.forEach((f) => dt.items.add(f));
+    input.files = dt.files;
+}
+
+function renderMediaPreviews(root, input, files) {
+    const list = root.querySelector('[data-media-preview-list]');
+    if (!(list instanceof HTMLElement)) {
+        return;
+    }
+
+    list.innerHTML = '';
+    list.hidden = files.length === 0;
+
+    files.forEach((file, index) => {
+        const card = document.createElement('div');
+        card.className = 'adda-media-preview-card';
+
+        const objectUrl = URL.createObjectURL(file);
+        if (file.type.startsWith('video/')) {
+            const vid = document.createElement('video');
+            vid.className = 'adda-media-preview-thumb';
+            vid.src = objectUrl;
+            vid.controls = true;
+            vid.muted = true;
+            vid.preload = 'metadata';
+            card.appendChild(vid);
+        } else {
+            const img = document.createElement('img');
+            img.className = 'adda-media-preview-thumb';
+            img.src = objectUrl;
+            img.alt = file.name;
+            img.onload = () => URL.revokeObjectURL(objectUrl);
+            card.appendChild(img);
+        }
+
+        const meta = document.createElement('div');
+        meta.className = 'adda-media-preview-meta';
+        meta.textContent = `${file.name} (${formatBytes(file.size)})`;
+        card.appendChild(meta);
+
+        const removeBtn = document.createElement('button');
+        removeBtn.type = 'button';
+        removeBtn.className = 'adda-media-remove-btn';
+        removeBtn.textContent = '×';
+        removeBtn.setAttribute('aria-label', `Remove ${file.name}`);
+        removeBtn.addEventListener('click', () => {
+            const current = mediaSelectionStore.get(input) || [];
+            const next = current.filter((_, i) => i !== index);
+            mediaSelectionStore.set(input, next);
+            syncInputFiles(input, next);
+            showUploadError(root, '');
+            renderMediaPreviews(root, input, next);
+        });
+        card.appendChild(removeBtn);
+
+        list.appendChild(card);
+    });
+}
+
+function handleMediaSelection(root, input) {
+    const incoming = Array.from(input.files || []);
+    if (incoming.length === 0) {
+        return;
+    }
+
+    const existing = mediaSelectionStore.get(input) || [];
+    const maxImages = Number(root.dataset.maxImages || '4');
+    const maxVideo = Number(root.dataset.maxVideo || '1');
+    const maxImageBytes = Number(root.dataset.maxImageKb || '5120') * 1024;
+    const maxVideoBytes = Number(root.dataset.maxVideoKb || '51200') * 1024;
+    const existingRemovedCount = root.closest('form')
+        ? root.closest('form').querySelectorAll('input[name="remove_media[]"]:checked').length
+        : 0;
+    const keptExistingImages = Math.max(0, Number(root.dataset.existingImages || '0') - existingRemovedCount);
+    const keptExistingVideos = Math.max(0, Number(root.dataset.existingVideos || '0') - existingRemovedCount);
+
+    const imageExts = ['.jpg', '.jpeg', '.png', '.webp'];
+    const videoExts = ['.mp4', '.webm', '.mov'];
+
+    const merged = [...existing];
+    let errorMessage = '';
+
+    for (const file of incoming) {
+        const lower = file.name.toLowerCase();
+        const isImage = file.type.startsWith('image/') || imageExts.some((ext) => lower.endsWith(ext));
+        const isVideo = file.type.startsWith('video/') || videoExts.some((ext) => lower.endsWith(ext));
+
+        if (!isImage && !isVideo) {
+            errorMessage = `Unsupported file "${file.name}". Allowed images: JPG, PNG, WEBP. Videos: MP4, WEBM, MOV.`;
+            continue;
+        }
+
+        const currentHasImages = merged.some((f) => f.type.startsWith('image/') || imageExts.some((ext) => f.name.toLowerCase().endsWith(ext))) || keptExistingImages > 0;
+        const currentHasVideo = merged.some((f) => f.type.startsWith('video/') || videoExts.some((ext) => f.name.toLowerCase().endsWith(ext))) || keptExistingVideos > 0;
+
+        if ((isImage && currentHasVideo) || (isVideo && currentHasImages)) {
+            errorMessage = 'You cannot mix images and videos in the same submission.';
+            continue;
+        }
+
+        if (isImage && file.size > maxImageBytes) {
+            errorMessage = `"${file.name}" exceeds the ${Math.round(maxImageBytes / (1024 * 1024))} MB image size limit.`;
+            continue;
+        }
+
+        if (isVideo && file.size > maxVideoBytes) {
+            errorMessage = `"${file.name}" exceeds the ${Math.round(maxVideoBytes / (1024 * 1024))} MB video size limit.`;
+            continue;
+        }
+
+        if (isImage && (merged.length + keptExistingImages) >= maxImages) {
+            errorMessage = `You can attach up to ${maxImages} images per post.`;
+            continue;
+        }
+
+        if (isVideo && (merged.length + keptExistingVideos) >= maxVideo) {
+            errorMessage = `You can attach up to ${maxVideo} video per post.`;
+            continue;
+        }
+
+        merged.push(file);
+    }
+
+    mediaSelectionStore.set(input, merged);
+    syncInputFiles(input, merged);
+    showUploadError(root, errorMessage);
+    renderMediaPreviews(root, input, merged);
+}
 
 document.addEventListener('click', (event) => {
     const target = event.target;
@@ -91,28 +269,103 @@ document.addEventListener('click', (event) => {
         return;
     }
 
+    const uploadCancelBtn = target.closest('[data-upload-cancel]');
+    if (uploadCancelBtn instanceof HTMLButtonElement) {
+        if (typeof window.stop === 'function') {
+            window.stop();
+        }
+        uploadCancelBtn.hidden = true;
+        const form = uploadCancelBtn.closest('form');
+        if (form) {
+            form.querySelectorAll('button[type="submit"]').forEach((btn) => {
+                if (btn instanceof HTMLButtonElement) {
+                    btn.disabled = false;
+                    if (btn.dataset.originalText) {
+                        btn.textContent = btn.dataset.originalText;
+                    }
+                }
+            });
+        }
+        return;
+    }
+
+    const toggleButton = target.closest('[data-toggle-password]');
+    if (toggleButton instanceof HTMLButtonElement) {
+        const inputId = toggleButton.dataset.togglePassword;
+        const input = inputId ? document.getElementById(inputId) : null;
+        if (input instanceof HTMLInputElement) {
+            const nextIsText = input.type === 'password';
+            input.type = nextIsText ? 'text' : 'password';
+            toggleButton.setAttribute('aria-pressed', nextIsText ? 'true' : 'false');
+            toggleButton.textContent = nextIsText ? 'Hide' : 'Show';
+        }
+        return;
+    }
+
     const themeBtn = target.closest('[data-theme-toggle]');
     if (themeBtn) {
         const html = document.documentElement;
-        const next = html.dataset.theme === 'light' ? 'dark' : 'light';
+        const currentEffective = getEffectiveTheme(html.dataset.theme || 'dark');
+        const next = currentEffective === 'light' ? 'dark' : 'light';
         html.dataset.theme = next;
-        document.cookie = `adda_theme=${next}; path=/; max-age=31536000; SameSite=Lax`;
+        updateThemeLabels(next);
+
+        const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
+        if (csrf) {
+            fetch('/theme', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': csrf,
+                },
+                body: JSON.stringify({ theme: next }),
+                keepalive: true,
+            }).catch(() => {});
+        }
         return;
     }
 
     const drawerBtn = target.closest('[data-drawer-toggle]');
     if (drawerBtn) {
         const sidebar = document.getElementById('adda-left-sidebar');
+        const backdrop = document.getElementById('adda-drawer-backdrop');
         if (sidebar) {
             const open = sidebar.classList.toggle('is-open');
+            if (backdrop) {
+                backdrop.classList.toggle('is-open', open);
+            }
             drawerBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
         }
+        return;
+    }
+
+    if (target.closest('[data-drawer-close]')) {
+        closeDrawer();
         return;
     }
 
     const collapseBtn = target.closest('[data-sidebar-collapse]');
     if (collapseBtn) {
         document.body.classList.toggle('adda-sidebar-collapsed');
+        return;
+    }
+
+    const lightboxTrigger = target.closest('[data-lightbox-src]');
+    if (lightboxTrigger instanceof HTMLElement) {
+        const modal = document.getElementById('adda-lightbox');
+        const img = document.getElementById('adda-lightbox-img');
+        const src = lightboxTrigger.dataset.lightboxSrc;
+        if (modal && img instanceof HTMLImageElement && src) {
+            img.src = src;
+            img.alt = lightboxTrigger.dataset.lightboxAlt || 'Attached image';
+            modal.hidden = false;
+        }
+        return;
+    }
+
+    if (target.closest('[data-lightbox-close]') || target.id === 'adda-lightbox') {
+        closeLightbox();
         return;
     }
 
@@ -148,5 +401,12 @@ document.addEventListener('click', (event) => {
             composerBody.focus();
             composerBody.scrollIntoView({ behavior: 'smooth', block: 'center' });
         }
+    }
+});
+
+document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') {
+        closeDrawer();
+        closeLightbox();
     }
 });

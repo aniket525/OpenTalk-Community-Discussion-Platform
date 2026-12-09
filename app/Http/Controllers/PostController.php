@@ -17,7 +17,12 @@ class PostController extends Controller
         $thread->load('category');
         $this->authorize('reply', $thread);
 
-        $postService->createReply($request->user(), $thread, $request->validated('body'));
+        $postService->createReply(
+            $request->user(),
+            $thread,
+            $request->validated('body'),
+            $request->uploadedMediaFiles()
+        );
 
         return redirect()
             ->route('threads.show', $thread)
@@ -26,7 +31,7 @@ class PostController extends Controller
 
     public function edit(Post $post): View|RedirectResponse
     {
-        $post->load('thread.category');
+        $post->load(['thread.category', 'media']);
         $this->authorize('update', $post);
 
         if ($post->is_opening) {
@@ -43,7 +48,12 @@ class PostController extends Controller
         $post->load('thread.category');
         $this->authorize('update', $post);
 
-        $postService->updatePost($post, $request->validated('body'));
+        $postService->updatePost(
+            $post,
+            $request->validated('body'),
+            $request->uploadedMediaFiles(),
+            $request->removedMediaIds()
+        );
 
         return redirect()
             ->route('threads.show', $post->thread)

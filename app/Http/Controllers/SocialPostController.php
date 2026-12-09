@@ -19,7 +19,7 @@ class SocialPostController extends Controller
         $post = $this->posts->createPost(
             $request->user(),
             $request->validated(),
-            $request->file('images', []) ?? []
+            $request->uploadedMediaFiles()
         );
 
         if ($post->group_id !== null && $post->group) {
@@ -73,6 +73,7 @@ class SocialPostController extends Controller
     public function edit(Post $post): View
     {
         $this->authorize('update', $post);
+        $post->load('media');
 
         return view('social-posts.edit', [
             'post' => $post,
@@ -83,7 +84,12 @@ class SocialPostController extends Controller
     {
         $this->authorize('update', $post);
 
-        $this->posts->updatePost($post, $request->validated()['body']);
+        $this->posts->updatePost(
+            $post,
+            $request->validated()['body'],
+            $request->uploadedMediaFiles(),
+            $request->removedMediaIds()
+        );
 
         return redirect()
             ->route('social.posts.show', $post)

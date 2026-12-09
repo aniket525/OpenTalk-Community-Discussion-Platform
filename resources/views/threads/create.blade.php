@@ -20,7 +20,7 @@
                 body="Threads cannot be created until an administrator activates at least one category."
             />
         @else
-            <form method="POST" action="{{ route('threads.store') }}" class="adda-form">
+            <form method="POST" action="{{ route('threads.store') }}" enctype="multipart/form-data" class="adda-form">
                 @csrf
 
                 <div class="adda-field">
@@ -81,6 +81,8 @@
                         <p class="adda-field-error">{{ $message }}</p>
                     @enderror
                 </div>
+
+                <x-media-upload-field input-id="thread-create-media" label="Attach photos or video" />
 
                 <div class="adda-form-footer">
                     <button type="submit" class="adda-btn adda-btn--primary" data-loading-text="Publishing...">Publish thread</button>

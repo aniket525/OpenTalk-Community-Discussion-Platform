@@ -99,7 +99,10 @@
         @else
             @if ($canPost)
                 <section class="adda-composer" aria-label="Post in group">
-                    <form method="POST" action="{{ route('social.posts.store') }}" class="adda-form">
+                    @if ($errors->has('body') || $errors->has('media') || $errors->has('media.*') || $errors->has('images') || $errors->has('images.*'))
+                        <x-alert type="error">{{ $errors->first() }}</x-alert>
+                    @endif
+                    <form method="POST" action="{{ route('social.posts.store') }}" enctype="multipart/form-data" class="adda-form">
                         @csrf
                         <input type="hidden" name="group_id" value="{{ $group->id }}">
                         <input type="hidden" name="visibility" value="group">
@@ -107,7 +110,10 @@
                             <label class="skip-link" for="group-post-body">Write a group post</label>
                             <textarea id="group-post-body" name="body" rows="3" maxlength="500" required class="adda-textarea" placeholder="Start a discussion in {{ $group->name }}..."></textarea>
                         </div>
-                        <button type="submit" class="adda-btn adda-btn--primary">Post to group</button>
+                        <x-media-upload-field input-id="group-composer-media" label="Photo or video" />
+                        <div class="adda-composer-toolbar" style="margin-top: 0.5rem;">
+                            <button type="submit" class="adda-btn adda-btn--primary" data-loading-text="Posting...">Post to group</button>
+                        </div>
                     </form>
                 </section>
             @elseif ($membership?->isRestricted())

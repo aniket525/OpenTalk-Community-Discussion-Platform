@@ -50,8 +50,8 @@
             </div>
 
             <div class="adda-nav-actions">
-                <button type="button" class="adda-icon-btn" data-theme-toggle title="Switch theme" aria-label="Switch color theme">
-                    Theme
+                <button type="button" class="adda-icon-btn" data-theme-toggle title="Toggle light or dark mode" aria-label="Toggle light or dark mode">
+                    <span data-theme-label>{{ ($activeTheme ?? 'dark') === 'light' ? 'Dark mode' : 'Light mode' }}</span>
                 </button>
                 @auth
                     <a href="{{ route('profiles.show', auth()->user()) }}" class="adda-btn adda-btn--ghost" style="padding: 0.35rem 0.75rem;">
@@ -66,6 +66,8 @@
             </div>
         </div>
     </header>
+
+    <div class="adda-drawer-backdrop" id="adda-drawer-backdrop" data-drawer-close aria-hidden="true"></div>
 
     <div class="adda-shell {{ $hideRightRail ? 'adda-shell--wide' : '' }}">
         {{-- Left Sticky Sidebar --}}
@@ -170,7 +172,11 @@
 
                 <div class="adda-sidebar-bottom">
                     <button type="button" class="adda-btn adda-btn--ghost adda-theme-switch" data-theme-toggle>
-                        <span class="adda-nav-label">Switch Theme</span>
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
+                            <circle cx="12" cy="12" r="4"/>
+                            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" stroke-linecap="round"/>
+                        </svg>
+                        <span class="adda-nav-label" data-theme-label>{{ ($activeTheme ?? 'dark') === 'light' ? 'Dark mode' : 'Light mode' }}</span>
                     </button>
 
                     @auth
@@ -379,6 +385,13 @@
             </a>
         @endauth
     </nav>
+
+    <div class="adda-lightbox" id="adda-lightbox" hidden role="dialog" aria-modal="true" aria-label="Image viewer">
+        <div class="adda-lightbox-inner">
+            <button type="button" class="adda-lightbox-close" data-lightbox-close aria-label="Close image viewer">Close</button>
+            <img src="" alt="" class="adda-lightbox-img" id="adda-lightbox-img">
+        </div>
+    </div>
 
     @livewireScripts
 </body>

@@ -2,10 +2,13 @@
 
 namespace App\Http\Requests;
 
+use App\Http\Requests\Concerns\ValidatesMediaUploads;
 use Illuminate\Foundation\Http\FormRequest;
 
 class StorePostRequest extends FormRequest
 {
+    use ValidatesMediaUploads;
+
     public function authorize(): bool
     {
         return true;
@@ -16,8 +19,8 @@ class StorePostRequest extends FormRequest
      */
     public function rules(): array
     {
-        return [
+        return array_merge([
             'body' => ['required', 'string', 'min:2', 'max:20000'],
-        ];
+        ], $this->mediaUploadRules());
     }
 }

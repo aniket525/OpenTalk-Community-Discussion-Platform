@@ -37,7 +37,12 @@ class ThreadController extends Controller
         $category = Category::query()->findOrFail($request->integer('category_id'));
         $this->authorize('create', [Thread::class, $category]);
 
-        $thread = $threadService->createThread($request->user(), $category, $request->validated());
+        $thread = $threadService->createThread(
+            $request->user(),
+            $category,
+            $request->validated(),
+            $request->uploadedMediaFiles()
+        );
 
         return redirect()
             ->route('threads.show', $thread)
@@ -61,13 +66,13 @@ class ThreadController extends Controller
             ->orderBy('id');
 
         $openingPost = $thread->openingPost()
-            ->with(['author', 'comments' => $commentLoader])
+            ->with(['author', 'media', 'comments' => $commentLoader])
             ->when($viewerId, fn ($q) => $q->with(['votes' => fn ($v) => $v->where('user_id', $viewerId)]))
             ->first();
 
         $replies = $thread->replies()
             ->when(! $canSeeHidden, fn ($q) => $q->where('is_hidden', false))
-            ->with(['author', 'comments' => $commentLoader])
+            ->with(['author', 'media', 'comments' => $commentLoader])
             ->when($viewerId, fn ($q) => $q->with(['votes' => fn ($v) => $v->where('user_id', $viewerId)]))
             ->orderBy('created_at')
             ->orderBy('id')
@@ -87,7 +92,7 @@ class ThreadController extends Controller
 
     public function edit(Thread $thread): View
     {
-        $thread->load(['category', 'openingPost']);
+        $thread->load(['category', 'openingPost.media']);
         $this->authorize('update', $thread);
 
         $categories = Category::query()
@@ -107,7 +112,12 @@ class ThreadController extends Controller
         $thread->load('category');
         $this->authorize('update', $thread);
 
-        $thread = $threadService->updateThread($thread, $request->validated());
+        $thread = $threadService->updateThread(
+            $thread,
+            $request->validated(),
+            $request->uploadedMediaFiles(),
+            $request->removedMediaIds()
+        );
 
         return redirect()
             ->route('threads.show', $thread)

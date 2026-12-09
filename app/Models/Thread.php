@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\MediaUploadService;
 use Database\Factories\ThreadFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -51,6 +52,16 @@ class Thread extends Model
 
                 if (! $post || $post->thread_id !== $thread->id || ! $post->is_opening) {
                     throw new InvalidArgumentException('Opening post must belong to this thread and be marked as an opening post.');
+                }
+            }
+        });
+
+        static::forceDeleting(function (Thread $thread): void {
+            $uploadService = app(MediaUploadService::class);
+            $posts = $thread->posts()->withTrashed()->with('media')->get();
+            foreach ($posts as $post) {
+                foreach ($post->media as $mediaItem) {
+                    $uploadService->deletePostMediaFile($mediaItem);
                 }
             }
         });

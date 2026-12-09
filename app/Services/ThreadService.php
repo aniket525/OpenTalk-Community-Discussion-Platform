@@ -6,19 +6,23 @@ use App\Models\Category;
 use App\Models\Post;
 use App\Models\Thread;
 use App\Models\User;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 class ThreadService
 {
+    public function __construct(private readonly MediaUploadService $media) {}
+
     /**
      * Create a thread and its opening post atomically.
      *
      * @param  array{title: string, body: string}  $data
+     * @param  list<UploadedFile>  $files
      */
-    public function createThread(User $author, Category $category, array $data): Thread
+    public function createThread(User $author, Category $category, array $data, array $files = []): Thread
     {
-        return DB::transaction(function () use ($author, $category, $data): Thread {
+        return DB::transaction(function () use ($author, $category, $data, $files): Thread {
             $now = now();
 
             $thread = new Thread([
@@ -40,18 +44,24 @@ class ThreadService
 
             $thread->attachOpeningPost($openingPost);
 
-            return $thread->load(['category', 'author', 'openingPost']);
+            if (! empty($files)) {
+                $this->media->attachMedia($openingPost, $files, [], 'media');
+            }
+
+            return $thread->load(['category', 'author', 'openingPost.media']);
         });
     }
 
     /**
-     * Update a thread's title, category (optional), and opening post body.
+     * Update a thread's title, category (optional), and opening post body/media.
      *
      * @param  array{title: string, body: string, category_id?: int}  $data
+     * @param  list<UploadedFile>  $files
+     * @param  list<int>  $removeMediaIds
      */
-    public function updateThread(Thread $thread, array $data): Thread
+    public function updateThread(Thread $thread, array $data, array $files = [], array $removeMediaIds = []): Thread
     {
-        return DB::transaction(function () use ($thread, $data): Thread {
+        return DB::transaction(function () use ($thread, $data, $files, $removeMediaIds): Thread {
             $thread->title = trim($data['title']);
 
             if (isset($data['category_id'])) {
@@ -64,14 +74,19 @@ class ThreadService
 
             if ($openingPost) {
                 $nextBody = trim($data['body']);
-                if ($openingPost->body !== $nextBody) {
+                $hasMediaChanges = ! empty($files) || ! empty($removeMediaIds);
+                if ($openingPost->body !== $nextBody || $hasMediaChanges) {
                     $openingPost->body = $nextBody;
                     $openingPost->edited_at = now();
                     $openingPost->save();
                 }
+
+                if ($hasMediaChanges) {
+                    $this->media->attachMedia($openingPost, $files, $removeMediaIds, 'media');
+                }
             }
 
-            return $thread->refresh()->load(['category', 'author', 'openingPost']);
+            return $thread->refresh()->load(['category', 'author', 'openingPost.media']);
         });
     }
 

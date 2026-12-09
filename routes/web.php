@@ -12,6 +12,7 @@ use App\Http\Controllers\GroupController;
 use App\Http\Controllers\GroupModerationController;
 use App\Http\Controllers\HashtagController;
 use App\Http\Controllers\HomeController;
+use App\Http\Controllers\MediaController;
 use App\Http\Controllers\MessageController;
 use App\Http\Controllers\ModerationController;
 use App\Http\Controllers\NotificationController;
@@ -23,10 +24,12 @@ use App\Http\Controllers\SearchController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\SocialAuthController;
 use App\Http\Controllers\SocialPostController;
+use App\Http\Controllers\ThemeController;
 use App\Http\Controllers\ThreadController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', [HomeController::class, 'index'])->name('home');
+Route::post('/theme', ThemeController::class)->name('theme.update');
 Route::get('/categories/{category:slug}', [CategoryController::class, 'show'])->name('categories.show');
 Route::get('/explore', [ExploreController::class, 'index'])->name('explore.index');
 Route::get('/communities', [CommunityController::class, 'index'])->name('communities.index');
@@ -42,6 +45,7 @@ Route::get('/u/{user:username}/followers', [FollowController::class, 'followers'
 Route::get('/u/{user:username}/following', [FollowController::class, 'following'])->name('follows.following');
 Route::get('/hashtag/{hashtag}', [HashtagController::class, 'show'])->name('hashtags.show');
 Route::get('/feed/posts/{post}', [SocialPostController::class, 'show'])->name('social.posts.show');
+Route::get('/media/{postMedia}', [MediaController::class, 'show'])->name('media.show');
 
 Route::middleware(['auth', 'not.suspended'])->group(function () {
     Route::post('/u/{user:username}/follow', [FollowController::class, 'toggle'])

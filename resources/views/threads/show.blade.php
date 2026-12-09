@@ -145,6 +145,8 @@
 
                 <x-markdown :content="$openingPost->body" />
 
+                <x-post-media-gallery :post="$openingPost" />
+
                 <div class="adda-comments" aria-label="Comments on opening post">
                     @foreach ($openingPost->comments as $comment)
                         <div class="adda-comment" id="comment-{{ $comment->id }}">
@@ -291,6 +293,8 @@
 
                         <x-markdown :content="$post->body" />
 
+                        <x-post-media-gallery :post="$post" />
+
                         <div class="adda-comments" aria-label="Comments on reply">
                             @foreach ($post->comments as $comment)
                                 <div class="adda-comment" id="comment-{{ $comment->id }}">
@@ -372,7 +376,7 @@
             @elseif ($thread->is_locked)
                 <p class="adda-hint">Replies are disabled because this thread is locked.</p>
             @else
-                <form method="POST" action="{{ route('posts.store', $thread) }}" class="adda-form adda-form-shell">
+                <form method="POST" action="{{ route('posts.store', $thread) }}" enctype="multipart/form-data" class="adda-form adda-form-shell">
                     @csrf
 
                     <div class="adda-field">
@@ -390,6 +394,8 @@
                             <p class="adda-field-error">{{ $message }}</p>
                         @enderror
                     </div>
+
+                    <x-media-upload-field input-id="thread-reply-media" label="Attach photos or video" />
 
                     <div class="adda-form-footer">
                         <button type="submit" class="adda-btn adda-btn--primary" data-loading-text="Posting...">Post reply</button>

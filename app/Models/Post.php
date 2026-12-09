@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\MediaUploadService;
 use Database\Factories\PostFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -64,6 +65,14 @@ class Post extends Model
                 if ($existingOpening) {
                     throw new InvalidArgumentException('A thread can only have one opening post.');
                 }
+            }
+        });
+
+        static::forceDeleting(function (Post $post): void {
+            $post->loadMissing('media');
+            $uploadService = app(MediaUploadService::class);
+            foreach ($post->media as $mediaItem) {
+                $uploadService->deletePostMediaFile($mediaItem);
             }
         });
     }

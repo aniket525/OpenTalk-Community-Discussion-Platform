@@ -7,7 +7,7 @@ ADDA is a social networking and community discussion platform built on **Laravel
 ## Stack
 
 - **Backend:** PHP 8.2+, Laravel 12 (`laravel/framework ^12.0`)
-- **Authentication:** Laravel Fortify (`laravel/fortify ^1.45`) with username/email login, email verification, password recovery, session management, account deactivation, and deletion requests
+- **Authentication:** Laravel Fortify (`laravel/fortify ^1.45`) with username/email login, immediate registration access (no mandatory email verification gate), password recovery, session management, account deactivation, and deletion requests
 - **Interactivity:** Blade + Livewire 4 (`livewire/livewire ^4.4`) + Vite (`vite ^6.0`)
 - **Database:** MySQL / MariaDB (local development on port `3307`), SQLite `:memory:` (automated Pest test suite)
 - **Testing & Code Style:** Pest 3 (`pestphp/pest ^3.8`, `pestphp/pest-plugin-laravel ^3.2`), Laravel Pint
@@ -56,7 +56,7 @@ Adda/
 | Role | Capabilities |
 | --- | --- |
 | **Guest** | Browse public timeline, explore page, active communities, public groups, hashtags, categories, threads, search, and public profiles |
-| **Member** | Create posts (with images, hashtags, mentions, quotes) & threads, comment/reply, like/repost/bookmark, follow users & hashtags, join/create groups, message members, manage settings, report content |
+| **Member** | Create posts & threads (with images up to 5 MB × 4 or videos up to 50 MB × 1, hashtags, mentions, quotes), comment/reply, like/repost/bookmark, follow users & hashtags, join/create groups, message members, manage settings, report content |
 | **Moderator** | Member permissions plus global report triage for uncategorized content, warnings, and category-scoped thread/post/comment moderation & member suspensions |
 | **Admin** | Global moderation, category & community syncing, user search & role management, platform settings, account restoration, and full audit log inspection |
 | **Super Admin** | Full platform authority including managing Admin & Super Admin tier assignments |
@@ -104,6 +104,13 @@ DB_PORT=3307
 DB_DATABASE=adda
 DB_USERNAME=root
 DB_PASSWORD=
+
+# Configurable media upload settings (defaults shown)
+ADDA_MEDIA_DISK=local
+ADDA_IMAGE_MAX_KB=5120
+ADDA_IMAGE_MAX_FILES=4
+ADDA_VIDEO_MAX_KB=51200
+ADDA_VIDEO_MAX_FILES=1
 ```
 
 Ensure the `adda` database exists (`CREATE DATABASE IF NOT EXISTS adda CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;`), then run:
