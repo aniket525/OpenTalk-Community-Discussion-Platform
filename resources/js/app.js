@@ -1,5 +1,15 @@
 import './bootstrap';
 
+(() => {
+    try {
+        const match = document.cookie.match(/(?:^|; )adda_theme=([^;]+)/);
+        const cookieTheme = match ? decodeURIComponent(match[1]) : null;
+        if (cookieTheme === 'light' || cookieTheme === 'dark' || cookieTheme === 'system') {
+            document.documentElement.dataset.theme = cookieTheme;
+        }
+    } catch (_) {}
+})();
+
 document.addEventListener('submit', (event) => {
     const form = event.target;
     if (!(form instanceof HTMLFormElement)) {
@@ -73,4 +83,35 @@ document.addEventListener('change', (event) => {
         }
     };
     reader.readAsDataURL(file);
+});
+
+document.addEventListener('click', (event) => {
+    const target = event.target;
+    if (!(target instanceof Element)) {
+        return;
+    }
+
+    const themeBtn = target.closest('[data-theme-toggle]');
+    if (themeBtn) {
+        const html = document.documentElement;
+        const next = html.dataset.theme === 'light' ? 'dark' : 'light';
+        html.dataset.theme = next;
+        document.cookie = `adda_theme=${next}; path=/; max-age=31536000; SameSite=Lax`;
+        return;
+    }
+
+    const drawerBtn = target.closest('[data-drawer-toggle]');
+    if (drawerBtn) {
+        const sidebar = document.getElementById('adda-left-sidebar');
+        if (sidebar) {
+            const open = sidebar.classList.toggle('is-open');
+            drawerBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+        }
+        return;
+    }
+
+    const collapseBtn = target.closest('[data-sidebar-collapse]');
+    if (collapseBtn) {
+        document.body.classList.toggle('adda-sidebar-collapsed');
+    }
 });

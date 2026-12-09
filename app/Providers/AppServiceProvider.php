@@ -2,8 +2,13 @@
 
 namespace App\Providers;
 
+use App\Enums\GroupVisibility;
 use App\Models\Category;
 use App\Models\Comment;
+use App\Models\Community;
+use App\Models\Group;
+use App\Models\Hashtag;
+use App\Models\Message;
 use App\Models\ModerationLog;
 use App\Models\Post;
 use App\Models\Report;
@@ -21,6 +26,7 @@ use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
 
@@ -53,6 +59,86 @@ class AppServiceProvider extends ServiceProvider
             $view->with('siteName', $settings->siteName());
             $view->with('siteTagline', $settings->siteTagline());
             $view->with('registrationEnabled', $settings->registrationEnabled());
+        });
+
+        View::composer('components.layouts.app', function ($view): void {
+            $user = auth()->user();
+            $themeCookie = request()->cookie('adda_theme');
+            $activeTheme = $user?->preferences?->theme
+                ?? (in_array($themeCookie, ['dark', 'light', 'system'], true) ? $themeCookie : 'dark');
+
+            $unreadNotificationsCount = $user ? $user->unreadNotifications()->count() : 0;
+
+            $unreadMessagesCount = 0;
+            if ($user && Schema::hasTable('messages')) {
+                $unreadMessagesCount = Message::query()
+                    ->where('sender_id', '!=', $user->id)
+                    ->whereNull('read_at')
+                    ->whereHas('conversation.memberships', fn ($q) => $q->where('user_id', $user->id))
+                    ->count();
+            }
+
+            $trendingHashtags = Schema::hasTable('hashtags')
+                ? Hashtag::query()
+                    ->orderByDesc('posts_count')
+                    ->orderByDesc('followers_count')
+                    ->limit(5)
+                    ->get()
+                : collect();
+
+            $followedIds = $user && Schema::hasTable('user_followers')
+                ? $user->following()->pluck('users.id')->all()
+                : [];
+
+            $suggestedUsers = User::query()
+                ->with('profile')
+                ->where('is_active', true)
+                ->where('is_permanently_suspended', false)
+                ->whereDoesntHave('privacySettings', fn ($q) => $q->where('profile_visibility', 'private'))
+                ->when($user, fn ($q) => $q->whereKeyNot($user->id))
+                ->when(! empty($followedIds), fn ($q) => $q->whereNotIn('id', $followedIds))
+                ->latest('created_at')
+                ->limit(3)
+                ->get();
+
+            $recommendedCommunities = Schema::hasTable('communities')
+                ? Community::query()
+                    ->where('is_active', true)
+                    ->orderByDesc('members_count')
+                    ->orderByDesc('posts_count')
+                    ->limit(4)
+                    ->get()
+                : collect();
+
+            $recommendedGroups = Schema::hasTable('groups')
+                ? Group::query()
+                    ->where('visibility', GroupVisibility::Public->value)
+                    ->where('is_archived', false)
+                    ->orderByDesc('members_count')
+                    ->limit(4)
+                    ->get()
+                : collect();
+
+            $popularDiscussions = Thread::query()
+                ->with(['category', 'author'])
+                ->where('is_hidden', false)
+                ->whereHas('category', fn ($q) => $q->where('is_active', true))
+                ->whereDoesntHave('author.privacySettings', fn ($q) => $q->where('is_private', true)->orWhere('profile_visibility', '!=', 'public'))
+                ->orderByDesc('is_pinned')
+                ->orderByDesc('last_posted_at')
+                ->limit(4)
+                ->get();
+
+            $view->with([
+                'activeTheme' => $activeTheme,
+                'unreadNotificationsCount' => $unreadNotificationsCount,
+                'unreadMessagesCount' => $unreadMessagesCount,
+                'trendingHashtags' => $trendingHashtags,
+                'suggestedUsers' => $suggestedUsers,
+                'recommendedCommunities' => $recommendedCommunities,
+                'recommendedGroups' => $recommendedGroups,
+                'popularDiscussions' => $popularDiscussions,
+            ]);
         });
     }
 
