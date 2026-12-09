@@ -2,12 +2,14 @@
 
 namespace App\Models;
 
+use App\Enums\GroupRole;
 use App\Enums\UserRole;
 use Database\Factories\UserFactory;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
@@ -15,6 +17,10 @@ class User extends Authenticatable implements MustVerifyEmail
 {
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable;
+
+    protected $attributes = [
+        'is_active' => true,
+    ];
 
     /**
      * The attributes that are mass assignable.
@@ -52,13 +58,22 @@ class User extends Authenticatable implements MustVerifyEmail
             'role' => UserRole::class,
             'suspended_until' => 'datetime',
             'is_permanently_suspended' => 'boolean',
+            'is_active' => 'boolean',
+            'deactivated_at' => 'datetime',
+            'deletion_requested_at' => 'datetime',
+            'onboarding_completed_at' => 'datetime',
             'last_active_at' => 'datetime',
         ];
     }
 
+    public function isSuperAdmin(): bool
+    {
+        return $this->role === UserRole::SuperAdmin;
+    }
+
     public function isAdmin(): bool
     {
-        return $this->role === UserRole::Admin;
+        return in_array($this->role, [UserRole::Admin, UserRole::SuperAdmin], true);
     }
 
     public function isModerator(): bool
@@ -71,6 +86,11 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->role === UserRole::Member;
     }
 
+    public function isDeactivated(): bool
+    {
+        return $this->is_active === false || $this->deactivated_at !== null;
+    }
+
     public function hasRole(UserRole|string ...$roles): bool
     {
         $current = $this->role?->value;
@@ -78,6 +98,9 @@ class User extends Authenticatable implements MustVerifyEmail
         foreach ($roles as $role) {
             $value = $role instanceof UserRole ? $role->value : $role;
             if ($current === $value) {
+                return true;
+            }
+            if ($value === UserRole::Admin->value && $this->role === UserRole::SuperAdmin) {
                 return true;
             }
         }
@@ -151,5 +174,163 @@ class User extends Authenticatable implements MustVerifyEmail
     public function moderationLogs(): HasMany
     {
         return $this->hasMany(ModerationLog::class, 'moderator_id');
+    }
+
+    public function profile(): HasOne
+    {
+        return $this->hasOne(UserProfile::class);
+    }
+
+    public function privacySettings(): HasOne
+    {
+        return $this->hasOne(ProfilePrivacySetting::class);
+    }
+
+    public function notificationPreferences(): HasOne
+    {
+        return $this->hasOne(NotificationPreference::class);
+    }
+
+    public function preferences(): HasOne
+    {
+        return $this->hasOne(UserPreference::class);
+    }
+
+    public function profileRoles(): HasMany
+    {
+        return $this->hasMany(ProfileRole::class);
+    }
+
+    public function interests(): HasMany
+    {
+        return $this->hasMany(UserInterest::class);
+    }
+
+    public function skills(): HasMany
+    {
+        return $this->hasMany(UserSkill::class);
+    }
+
+    public function followers(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'user_followers', 'following_id', 'follower_id')
+            ->withPivot(['status', 'accepted_at'])
+            ->withTimestamps();
+    }
+
+    public function following(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'user_followers', 'follower_id', 'following_id')
+            ->withPivot(['status', 'accepted_at'])
+            ->withTimestamps();
+    }
+
+    public function followedHashtags(): BelongsToMany
+    {
+        return $this->belongsToMany(Hashtag::class, 'user_hashtags')
+            ->withPivot('created_at');
+    }
+
+    public function likedPosts(): BelongsToMany
+    {
+        return $this->belongsToMany(Post::class, 'post_likes')
+            ->withPivot('created_at');
+    }
+
+    public function repostedPosts(): BelongsToMany
+    {
+        return $this->belongsToMany(Post::class, 'reposts')
+            ->withPivot('created_at');
+    }
+
+    public function bookmarkedPosts(): BelongsToMany
+    {
+        return $this->belongsToMany(Post::class, 'bookmarks')
+            ->withPivot('created_at');
+    }
+
+    public function mutedWords(): HasMany
+    {
+        return $this->hasMany(MutedWord::class);
+    }
+
+    public function blockedUsers(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'blocked_users', 'user_id', 'blocked_user_id')
+            ->withPivot('created_at');
+    }
+
+    public function communities(): BelongsToMany
+    {
+        return $this->belongsToMany(Community::class, 'community_members')
+            ->withPivot(['role', 'joined_at'])
+            ->withTimestamps();
+    }
+
+    public function groups(): BelongsToMany
+    {
+        return $this->belongsToMany(Group::class, 'group_members')
+            ->withPivot(['role', 'status', 'restricted_until', 'joined_at'])
+            ->withTimestamps();
+    }
+
+    public function ownedGroups(): HasMany
+    {
+        return $this->hasMany(Group::class, 'owner_id');
+    }
+
+    public function conversations(): BelongsToMany
+    {
+        return $this->belongsToMany(Conversation::class, 'conversation_members')
+            ->withPivot('last_read_at')
+            ->withTimestamps();
+    }
+
+    public function userSessions(): HasMany
+    {
+        return $this->hasMany(UserSession::class);
+    }
+
+    public function warnings(): HasMany
+    {
+        return $this->hasMany(UserWarning::class);
+    }
+
+    public function avatarUrl(): ?string
+    {
+        return $this->profile?->avatarUrl();
+    }
+
+    public function coverUrl(): ?string
+    {
+        return $this->profile?->coverUrl();
+    }
+
+    public function hasFollowed(User $target): bool
+    {
+        return $this->following()
+            ->where('users.id', $target->id)
+            ->wherePivot('status', 'accepted')
+            ->exists();
+    }
+
+    public function hasPendingFollowTo(User $target): bool
+    {
+        return $this->following()
+            ->where('users.id', $target->id)
+            ->wherePivot('status', 'pending')
+            ->exists();
+    }
+
+    public function hasBlocked(User $target): bool
+    {
+        return $this->blockedUsers()->where('users.id', $target->id)->exists();
+    }
+
+    public function isInGroupRole(Group $group, GroupRole ...$roles): bool
+    {
+        $role = $group->roleFor($this);
+
+        return $role !== null && in_array($role, $roles, true);
     }
 }

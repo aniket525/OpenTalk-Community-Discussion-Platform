@@ -67,4 +67,9 @@ class Category extends Model
     {
         return $this->hasMany(ModerationLog::class);
     }
+
+    public function community(): HasOne
+    {
+        return $this->hasOne(Community::class);
+    }
 }

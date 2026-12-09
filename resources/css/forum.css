@@ -979,3 +979,32 @@ a:hover {
         align-items: flex-start;
     }
 }
+
+.adda-password-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+
+.adda-password-wrap .adda-input {
+    padding-right: 4.5rem;
+}
+
+.adda-password-toggle {
+    position: absolute;
+    right: 0.5rem;
+    border: 1px solid var(--border-hairline);
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    padding: 0.25rem 0.5rem;
+    border-radius: 999px;
+    cursor: pointer;
+}
+
+.adda-password-toggle:hover,
+.adda-password-toggle:focus-visible {
+    color: var(--text-primary);
+    border-color: var(--accent-blue);
+    outline: none;
+}

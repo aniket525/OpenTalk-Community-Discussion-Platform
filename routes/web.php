@@ -1,15 +1,18 @@
 <?php
 
+use App\Http\Controllers\AccountController;
 use App\Http\Controllers\AdminController;
 use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\CommentController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\ModerationController;
 use App\Http\Controllers\NotificationController;
+use App\Http\Controllers\OnboardingController;
 use App\Http\Controllers\PostController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\SearchController;
+use App\Http\Controllers\SocialAuthController;
 use App\Http\Controllers\ThreadController;
 use Illuminate\Support\Facades\Route;
 
@@ -51,8 +54,20 @@ Route::middleware(['auth', 'verified', 'not.suspended'])->group(function () {
 
 Route::get('/threads/{thread:slug}', [ThreadController::class, 'show'])->name('threads.show');
 
+Route::middleware('guest')->group(function () {
+    Route::get('/auth/google/redirect', [SocialAuthController::class, 'redirectToGoogle'])->name('auth.google.redirect');
+    Route::get('/auth/google/callback', [SocialAuthController::class, 'handleGoogleCallback'])->name('auth.google.callback');
+});
+
 Route::middleware(['auth', 'verified'])->group(function () {
-    Route::view('/account', 'account.show')->name('account.show');
+    Route::get('/onboarding/profile', [OnboardingController::class, 'show'])->name('onboarding.profile');
+    Route::post('/onboarding/profile', [OnboardingController::class, 'store'])->name('onboarding.profile.store');
+
+    Route::get('/account', [AccountController::class, 'show'])->name('account.show');
+    Route::delete('/account/sessions/{sessionId}', [AccountController::class, 'revokeSession'])->name('account.sessions.revoke');
+    Route::post('/account/logout-other-devices', [AccountController::class, 'logoutOtherDevices'])->name('account.sessions.logout-others');
+    Route::post('/account/deactivate', [AccountController::class, 'deactivate'])->name('account.deactivate');
+    Route::post('/account/delete-request', [AccountController::class, 'requestDeletion'])->name('account.delete-request');
 
     Route::get('/u/{user:username}/edit', [ProfileController::class, 'edit'])->name('profiles.edit');
     Route::put('/u/{user:username}', [ProfileController::class, 'update'])->name('profiles.update');

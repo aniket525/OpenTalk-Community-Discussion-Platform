@@ -24,3 +24,26 @@ document.addEventListener('submit', (event) => {
         }
     });
 });
+
+document.addEventListener('click', (event) => {
+    const target = event.target;
+    if (!(target instanceof Element)) {
+        return;
+    }
+
+    const toggleButton = target.closest('[data-toggle-password]');
+    if (!(toggleButton instanceof HTMLButtonElement)) {
+        return;
+    }
+
+    const inputId = toggleButton.dataset.togglePassword;
+    const input = inputId ? document.getElementById(inputId) : null;
+    if (!(input instanceof HTMLInputElement)) {
+        return;
+    }
+
+    const nextIsText = input.type === 'password';
+    input.type = nextIsText ? 'text' : 'password';
+    toggleButton.setAttribute('aria-pressed', nextIsText ? 'true' : 'false');
+    toggleButton.textContent = nextIsText ? 'Hide' : 'Show';
+});

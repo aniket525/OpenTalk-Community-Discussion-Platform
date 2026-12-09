@@ -23,6 +23,10 @@ class UserPolicy
             return false;
         }
 
+        if ($actor->isSuperAdmin()) {
+            return true;
+        }
+
         if ($actor->isAdmin()) {
             return ! $target->isAdmin();
         }

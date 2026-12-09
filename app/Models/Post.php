@@ -6,6 +6,7 @@ use Database\Factories\PostFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -21,9 +22,15 @@ class Post extends Model
      */
     protected $fillable = [
         'thread_id',
+        'parent_id',
+        'quoted_post_id',
+        'community_id',
+        'group_id',
         'user_id',
         'body',
         'is_opening',
+        'visibility',
+        'is_pinned',
         'edited_at',
     ];
 
@@ -35,7 +42,11 @@ class Post extends Model
         return [
             'is_opening' => 'boolean',
             'is_hidden' => 'boolean',
+            'is_pinned' => 'boolean',
             'score' => 'integer',
+            'likes_count' => 'integer',
+            'reposts_count' => 'integer',
+            'comments_count' => 'integer',
             'edited_at' => 'datetime',
         ];
     }
@@ -90,5 +101,61 @@ class Post extends Model
     public function moderationLogs(): MorphMany
     {
         return $this->morphMany(ModerationLog::class, 'subject');
+    }
+
+    public function parent(): BelongsTo
+    {
+        return $this->belongsTo(Post::class, 'parent_id');
+    }
+
+    public function replies(): HasMany
+    {
+        return $this->hasMany(Post::class, 'parent_id');
+    }
+
+    public function quotedPost(): BelongsTo
+    {
+        return $this->belongsTo(Post::class, 'quoted_post_id');
+    }
+
+    public function quotes(): HasMany
+    {
+        return $this->hasMany(Post::class, 'quoted_post_id');
+    }
+
+    public function community(): BelongsTo
+    {
+        return $this->belongsTo(Community::class);
+    }
+
+    public function group(): BelongsTo
+    {
+        return $this->belongsTo(Group::class);
+    }
+
+    public function media(): HasMany
+    {
+        return $this->hasMany(PostMedia::class)->orderBy('sort_order');
+    }
+
+    public function hashtags(): BelongsToMany
+    {
+        return $this->belongsToMany(Hashtag::class, 'post_hashtags')
+            ->withPivot('created_at');
+    }
+
+    public function likes(): HasMany
+    {
+        return $this->hasMany(PostLike::class);
+    }
+
+    public function reposts(): HasMany
+    {
+        return $this->hasMany(Repost::class);
+    }
+
+    public function bookmarks(): HasMany
+    {
+        return $this->hasMany(Bookmark::class);
     }
 }

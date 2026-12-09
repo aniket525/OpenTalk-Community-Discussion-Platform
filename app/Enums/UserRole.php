@@ -7,6 +7,7 @@ enum UserRole: string
     case Member = 'member';
     case Moderator = 'moderator';
     case Admin = 'admin';
+    case SuperAdmin = 'super_admin';
 
     /**
      * Human-readable label for the role.
@@ -17,6 +18,17 @@ enum UserRole: string
             self::Member => 'Member',
             self::Moderator => 'Moderator',
             self::Admin => 'Admin',
+            self::SuperAdmin => 'Super Admin',
+        };
+    }
+
+    public function rank(): int
+    {
+        return match ($this) {
+            self::Member => 1,
+            self::Moderator => 2,
+            self::Admin => 3,
+            self::SuperAdmin => 4,
         };
     }
 

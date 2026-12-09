@@ -72,7 +72,7 @@ class AdminService
     {
         $validModeratorIds = User::query()
             ->whereIn('id', $moderatorIds)
-            ->whereIn('role', [UserRole::Moderator->value, UserRole::Admin->value])
+            ->whereIn('role', [UserRole::Moderator->value, UserRole::Admin->value, UserRole::SuperAdmin->value])
             ->pluck('id')
             ->all();
 
@@ -86,9 +86,19 @@ class AdminService
 
     public function updateUserRole(User $admin, User $target, UserRole $nextRole): User
     {
-        return DB::transaction(function () use ($target, $nextRole): User {
-            if ($target->isAdmin() && $nextRole !== UserRole::Admin) {
-                $adminCount = User::query()->where('role', UserRole::Admin->value)->count();
+        return DB::transaction(function () use ($admin, $target, $nextRole): User {
+            if (! $admin->isSuperAdmin() && ($target->isSuperAdmin() || $nextRole === UserRole::SuperAdmin)) {
+                throw ValidationException::withMessages([
+                    'role' => 'Only a Super Admin can assign or modify Super Admin privileges.',
+                ]);
+            }
+
+            $isNextAdminTier = in_array($nextRole, [UserRole::Admin, UserRole::SuperAdmin], true);
+
+            if ($target->isAdmin() && ! $isNextAdminTier) {
+                $adminCount = User::query()
+                    ->whereIn('role', [UserRole::Admin->value, UserRole::SuperAdmin->value])
+                    ->count();
 
                 if ($adminCount <= 1) {
                     throw ValidationException::withMessages([

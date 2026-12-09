@@ -66,15 +66,24 @@
 
             <div class="adda-field">
                 <label class="adda-label" for="password">Password</label>
-                <input
-                    id="password"
-                    name="password"
-                    type="password"
-                    class="adda-input"
-                    required
-                    autocomplete="new-password"
-                    aria-invalid="{{ $errors->has('password') ? 'true' : 'false' }}"
-                >
+                <div class="adda-password-wrap">
+                    <input
+                        id="password"
+                        name="password"
+                        type="password"
+                        class="adda-input"
+                        required
+                        autocomplete="new-password"
+                        aria-invalid="{{ $errors->has('password') ? 'true' : 'false' }}"
+                    >
+                    <button
+                        type="button"
+                        class="adda-password-toggle"
+                        data-toggle-password="password"
+                        aria-pressed="false"
+                        aria-label="Toggle password visibility"
+                    >Show</button>
+                </div>
                 @error('password')
                     <p class="adda-field-error">{{ $message }}</p>
                 @enderror
@@ -82,14 +91,23 @@
 
             <div class="adda-field">
                 <label class="adda-label" for="password_confirmation">Confirm password</label>
-                <input
-                    id="password_confirmation"
-                    name="password_confirmation"
-                    type="password"
-                    class="adda-input"
-                    required
-                    autocomplete="new-password"
-                >
+                <div class="adda-password-wrap">
+                    <input
+                        id="password_confirmation"
+                        name="password_confirmation"
+                        type="password"
+                        class="adda-input"
+                        required
+                        autocomplete="new-password"
+                    >
+                    <button
+                        type="button"
+                        class="adda-password-toggle"
+                        data-toggle-password="password_confirmation"
+                        aria-pressed="false"
+                        aria-label="Toggle confirm password visibility"
+                    >Show</button>
+                </div>
             </div>
 
             <div class="adda-form-footer">

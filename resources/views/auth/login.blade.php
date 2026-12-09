@@ -12,16 +12,16 @@
             @csrf
 
             <div class="adda-field">
-                <label class="adda-label" for="email">Email</label>
+                <label class="adda-label" for="email">Username or email</label>
                 <input
                     id="email"
                     name="email"
-                    type="email"
+                    type="text"
                     class="adda-input"
                     value="{{ old('email') }}"
                     required
                     autofocus
-                    autocomplete="email"
+                    autocomplete="username"
                     aria-invalid="{{ $errors->has('email') ? 'true' : 'false' }}"
                 >
                 @error('email')
@@ -31,15 +31,24 @@
 
             <div class="adda-field">
                 <label class="adda-label" for="password">Password</label>
-                <input
-                    id="password"
-                    name="password"
-                    type="password"
-                    class="adda-input"
-                    required
-                    autocomplete="current-password"
-                    aria-invalid="{{ $errors->has('password') ? 'true' : 'false' }}"
-                >
+                <div class="adda-password-wrap">
+                    <input
+                        id="password"
+                        name="password"
+                        type="password"
+                        class="adda-input"
+                        required
+                        autocomplete="current-password"
+                        aria-invalid="{{ $errors->has('password') ? 'true' : 'false' }}"
+                    >
+                    <button
+                        type="button"
+                        class="adda-password-toggle"
+                        data-toggle-password="password"
+                        aria-pressed="false"
+                        aria-label="Toggle password visibility"
+                    >Show</button>
+                </div>
                 @error('password')
                     <p class="adda-field-error">{{ $message }}</p>
                 @enderror
@@ -58,6 +67,12 @@
                 @endif
             </div>
         </form>
+
+        @if (\App\Http\Controllers\SocialAuthController::googleConfigured())
+            <div style="margin-top: 1.5rem;">
+                <a href="{{ route('auth.google.redirect') }}" class="adda-btn">Continue with Google</a>
+            </div>
+        @endif
 
         @if (Route::has('register') && $registrationEnabled)
             <p class="adda-hint" style="margin-top: 2rem;">
