@@ -38,7 +38,7 @@ class GroupPolicy
 
     public function post(User $user, Group $group): bool
     {
-        if ($user->isSuspended() || ! $user->hasVerifiedEmail() || $group->is_archived) {
+        if ($user->isSuspended() || $group->is_archived) {
             return false;
         }
 
@@ -49,7 +49,7 @@ class GroupPolicy
 
     public function manageSettings(User $user, Group $group): bool
     {
-        if ($user->isSuspended() || ! $user->hasVerifiedEmail()) {
+        if ($user->isSuspended()) {
             return false;
         }
 
@@ -58,7 +58,7 @@ class GroupPolicy
 
     public function deleteGroup(User $user, Group $group): bool
     {
-        if ($user->isSuspended() || ! $user->hasVerifiedEmail()) {
+        if ($user->isSuspended()) {
             return false;
         }
 
@@ -72,7 +72,7 @@ class GroupPolicy
 
     public function moderate(User $user, Group $group): bool
     {
-        if ($user->isSuspended() || ! $user->hasVerifiedEmail()) {
+        if ($user->isSuspended()) {
             return false;
         }
 
@@ -83,7 +83,6 @@ class GroupPolicy
     public function report(User $user, Group $group): bool
     {
         return ! $user->isSuspended()
-            && $user->hasVerifiedEmail()
             && $this->discover($user, $group)
             && $group->owner_id !== $user->id;
     }

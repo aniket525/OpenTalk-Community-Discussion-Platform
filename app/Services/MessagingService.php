@@ -15,7 +15,7 @@ class MessagingService
 {
     public function canMessage(User $sender, User $recipient): bool
     {
-        if ($sender->id === $recipient->id || $sender->isSuspended() || ! $sender->hasVerifiedEmail()) {
+        if ($sender->id === $recipient->id || $sender->isSuspended()) {
             return false;
         }
 

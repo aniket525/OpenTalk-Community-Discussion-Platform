@@ -10,13 +10,12 @@ class ReportPolicy
     public function viewAny(User $user): bool
     {
         return ! $user->isSuspended()
-            && $user->hasVerifiedEmail()
             && ($user->isAdmin() || $user->isModerator());
     }
 
     public function view(User $user, Report $report): bool
     {
-        if ($user->isSuspended() || ! $user->hasVerifiedEmail()) {
+        if ($user->isSuspended()) {
             return false;
         }
 

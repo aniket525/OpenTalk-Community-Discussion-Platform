@@ -32,7 +32,7 @@ Route::get('/explore', [ExploreController::class, 'index'])->name('explore.index
 Route::get('/communities', [CommunityController::class, 'index'])->name('communities.index');
 Route::get('/communities/{community:slug}', [CommunityController::class, 'show'])->name('communities.show');
 Route::get('/groups', [GroupController::class, 'index'])->name('groups.index');
-Route::get('/groups/create', [GroupController::class, 'create'])->middleware(['auth', 'verified', 'not.suspended'])->name('groups.create');
+Route::get('/groups/create', [GroupController::class, 'create'])->middleware(['auth', 'not.suspended'])->name('groups.create');
 Route::get('/groups/{group:slug}', [GroupController::class, 'show'])->name('groups.show');
 Route::get('/search', [SearchController::class, 'index'])
     ->middleware('throttle:search')
@@ -43,7 +43,7 @@ Route::get('/u/{user:username}/following', [FollowController::class, 'following'
 Route::get('/hashtag/{hashtag}', [HashtagController::class, 'show'])->name('hashtags.show');
 Route::get('/feed/posts/{post}', [SocialPostController::class, 'show'])->name('social.posts.show');
 
-Route::middleware(['auth', 'verified', 'not.suspended'])->group(function () {
+Route::middleware(['auth', 'not.suspended'])->group(function () {
     Route::post('/u/{user:username}/follow', [FollowController::class, 'toggle'])
         ->middleware('throttle:voting')
         ->name('follows.toggle');
@@ -136,13 +136,14 @@ Route::middleware(['auth', 'verified', 'not.suspended'])->group(function () {
 });
 
 Route::get('/threads/{thread:slug}', [ThreadController::class, 'show'])->name('threads.show');
+Route::redirect('/email/verify', '/')->name('verification.notice');
 
 Route::middleware('guest')->group(function () {
     Route::get('/auth/google/redirect', [SocialAuthController::class, 'redirectToGoogle'])->name('auth.google.redirect');
     Route::get('/auth/google/callback', [SocialAuthController::class, 'handleGoogleCallback'])->name('auth.google.callback');
 });
 
-Route::middleware(['auth', 'verified'])->group(function () {
+Route::middleware(['auth'])->group(function () {
     Route::get('/onboarding/profile', [OnboardingController::class, 'show'])->name('onboarding.profile');
     Route::post('/onboarding/profile', [OnboardingController::class, 'store'])->name('onboarding.profile.store');
 

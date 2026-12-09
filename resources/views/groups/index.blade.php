@@ -7,7 +7,7 @@
         </div>
 
         @auth
-            @if (! auth()->user()->isSuspended() && auth()->user()->hasVerifiedEmail())
+            @if (! auth()->user()->isSuspended())
                 <a href="{{ route('groups.create') }}" class="adda-btn adda-btn--primary">Create group</a>
             @endif
         @endauth

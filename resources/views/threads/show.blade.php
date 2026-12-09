@@ -369,11 +369,6 @@
         @auth
             @if (auth()->user()->isSuspended())
                 <x-alert type="error">Suspended accounts cannot post new replies.</x-alert>
-            @elseif (! auth()->user()->hasVerifiedEmail())
-                <x-alert type="info">
-                    Verify your email address before posting replies.
-                    <a href="{{ route('verification.notice') }}" class="adda-link">Verification details</a>
-                </x-alert>
             @elseif ($thread->is_locked)
                 <p class="adda-hint">Replies are disabled because this thread is locked.</p>
             @else

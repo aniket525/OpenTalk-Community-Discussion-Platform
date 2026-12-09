@@ -62,7 +62,7 @@
                 </div>
 
                 <div class="adda-field">
-                    <label class="adda-label" for="email">Email (changing requires re-verification)</label>
+                    <label class="adda-label" for="email">Email</label>
                     <input
                         id="email"
                         name="email"

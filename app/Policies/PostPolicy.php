@@ -26,7 +26,7 @@ class PostPolicy
 
     public function update(User $user, Post $post): bool
     {
-        if ($user->isSuspended() || ! $user->hasVerifiedEmail()) {
+        if ($user->isSuspended()) {
             return false;
         }
 
@@ -50,7 +50,7 @@ class PostPolicy
 
     public function delete(User $user, Post $post): bool
     {
-        if ($post->is_opening || $user->isSuspended() || ! $user->hasVerifiedEmail()) {
+        if ($post->is_opening || $user->isSuspended()) {
             return false;
         }
 
@@ -71,7 +71,7 @@ class PostPolicy
 
     public function comment(User $user, Post $post): bool
     {
-        if ($user->isSuspended() || ! $user->hasVerifiedEmail()) {
+        if ($user->isSuspended()) {
             return false;
         }
 
@@ -89,7 +89,7 @@ class PostPolicy
 
     public function vote(User $user, Post $post): bool
     {
-        if ($user->isSuspended() || ! $user->hasVerifiedEmail() || $post->trashed()) {
+        if ($user->isSuspended() || $post->trashed()) {
             return false;
         }
 
@@ -107,7 +107,7 @@ class PostPolicy
 
     public function interact(User $user, Post $post): bool
     {
-        if ($user->isSuspended() || ! $user->hasVerifiedEmail() || $post->trashed() || $post->is_hidden) {
+        if ($user->isSuspended() || $post->trashed() || $post->is_hidden) {
             return false;
         }
 
@@ -119,17 +119,16 @@ class PostPolicy
         $thread = $post->thread;
 
         if (! $thread) {
-            return ! $user->isSuspended() && $user->hasVerifiedEmail() && ($user->isModerator() || $user->isAdmin());
+            return ! $user->isSuspended() && ($user->isModerator() || $user->isAdmin());
         }
 
         return ! $user->isSuspended()
-            && $user->hasVerifiedEmail()
             && $user->moderatesCategory($thread->category_id);
     }
 
     public function report(User $user, Post $post): bool
     {
-        if ($user->isSuspended() || ! $user->hasVerifiedEmail() || $post->is_hidden || $post->trashed() || $user->id === $post->user_id) {
+        if ($user->isSuspended() || $post->is_hidden || $post->trashed() || $user->id === $post->user_id) {
             return false;
         }
 

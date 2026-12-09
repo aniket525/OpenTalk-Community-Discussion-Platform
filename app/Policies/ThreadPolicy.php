@@ -30,7 +30,7 @@ class ThreadPolicy
 
     public function create(User $user, ?Category $category = null): bool
     {
-        if ($user->isSuspended() || ! $user->hasVerifiedEmail()) {
+        if ($user->isSuspended()) {
             return false;
         }
 
@@ -43,7 +43,7 @@ class ThreadPolicy
 
     public function update(User $user, Thread $thread): bool
     {
-        if ($user->isSuspended() || ! $user->hasVerifiedEmail()) {
+        if ($user->isSuspended()) {
             return false;
         }
 
@@ -62,7 +62,7 @@ class ThreadPolicy
 
     public function delete(User $user, Thread $thread): bool
     {
-        if ($user->isSuspended() || ! $user->hasVerifiedEmail()) {
+        if ($user->isSuspended()) {
             return false;
         }
 
@@ -71,7 +71,7 @@ class ThreadPolicy
 
     public function reply(User $user, Thread $thread): bool
     {
-        if ($user->isSuspended() || ! $user->hasVerifiedEmail()) {
+        if ($user->isSuspended()) {
             return false;
         }
 
@@ -85,14 +85,12 @@ class ThreadPolicy
     public function moderate(User $user, Thread $thread): bool
     {
         return ! $user->isSuspended()
-            && $user->hasVerifiedEmail()
             && $user->moderatesCategory($thread->category_id);
     }
 
     public function report(User $user, Thread $thread): bool
     {
         return ! $user->isSuspended()
-            && $user->hasVerifiedEmail()
             && ! $thread->is_hidden
             && ! $thread->trashed()
             && $user->id !== $thread->user_id;

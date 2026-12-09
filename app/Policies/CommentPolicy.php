@@ -25,7 +25,7 @@ class CommentPolicy
 
     public function update(User $user, Comment $comment): bool
     {
-        if ($user->isSuspended() || ! $user->hasVerifiedEmail()) {
+        if ($user->isSuspended()) {
             return false;
         }
 
@@ -45,7 +45,7 @@ class CommentPolicy
 
     public function delete(User $user, Comment $comment): bool
     {
-        if ($user->isSuspended() || ! $user->hasVerifiedEmail()) {
+        if ($user->isSuspended()) {
             return false;
         }
 
@@ -62,7 +62,6 @@ class CommentPolicy
         $thread = $comment->post?->thread;
 
         return ! $user->isSuspended()
-            && $user->hasVerifiedEmail()
             && $thread !== null
             && $user->moderatesCategory($thread->category_id);
     }
@@ -73,7 +72,6 @@ class CommentPolicy
         $thread = $post?->thread;
 
         return ! $user->isSuspended()
-            && $user->hasVerifiedEmail()
             && ! $comment->is_hidden
             && ! $comment->trashed()
             && $post !== null

@@ -43,7 +43,7 @@
 
     @if ($activeTab === 'posts')
         @auth
-            @if (! auth()->user()->isSuspended() && auth()->user()->hasVerifiedEmail())
+            @if (! auth()->user()->isSuspended())
                 <section class="adda-composer" aria-label="Post in community">
                     <form method="POST" action="{{ route('social.posts.store') }}" class="adda-form">
                         @csrf

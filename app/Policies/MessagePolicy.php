@@ -9,7 +9,7 @@ class MessagePolicy
 {
     public function report(User $user, Message $message): bool
     {
-        if ($user->isSuspended() || ! $user->hasVerifiedEmail() || (int) $message->sender_id === (int) $user->id) {
+        if ($user->isSuspended() || (int) $message->sender_id === (int) $user->id) {
             return false;
         }
 

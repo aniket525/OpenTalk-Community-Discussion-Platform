@@ -1,12 +1,13 @@
 <?php
 
 use App\Enums\UserRole;
+use App\Models\Post;
 use App\Models\User;
 use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Password;
 
-test('user can register as a member and receives verification email', function () {
+test('user can register as a member and immediately access account without email verification', function () {
     Notification::fake();
 
     $response = $this->post('/register', [
@@ -23,18 +24,18 @@ test('user can register as a member and receives verification email', function (
     $user = User::where('email', 'aarav@example.com')->firstOrFail();
 
     expect($user->username)->toBe('aarav_sen')
-        ->and($user->role)->toBe(UserRole::Member)
-        ->and($user->hasVerifiedEmail())->toBeFalse();
+        ->and($user->role)->toBe(UserRole::Member);
 
-    Notification::assertSentTo($user, VerifyEmail::class);
+    Notification::assertNotSentTo($user, VerifyEmail::class);
 });
 
-test('unverified user is redirected to verification notice on protected pages', function () {
+test('newly registered unverified user can access protected pages and participate immediately', function () {
     $user = User::factory()->unverified()->create();
 
     $this->actingAs($user)
         ->get('/account')
-        ->assertRedirect('/email/verify');
+        ->assertOk()
+        ->assertSee($user->username);
 });
 
 test('verified user can view and update account profile information', function () {
@@ -107,4 +108,33 @@ test('user can reset password using valid token', function () {
         'password' => 'NewSecurePass#2026',
         'password_confirmation' => 'NewSecurePass#2026',
     ])->assertRedirect('/login');
+});
+
+test('newly registered unverified user can immediately create posts, like, reply, follow, and message', function () {
+    $other = User::factory()->create(['username' => 'verified_peer']);
+
+    $this->post('/register', [
+        'name' => 'Instant Member',
+        'username' => 'instant_member',
+        'email' => 'instant@example.com',
+        'password' => 'SecurePass#2026',
+        'password_confirmation' => 'SecurePass#2026',
+    ])->assertRedirect('/');
+
+    $newUser = User::where('email', 'instant@example.com')->firstOrFail();
+
+    $this->actingAs($newUser)
+        ->post(route('social.posts.store'), ['body' => 'Posting right after registration!'])
+        ->assertRedirect();
+
+    $post = Post::where('user_id', $newUser->id)->firstOrFail();
+
+    $this->actingAs($newUser)->post(route('social.posts.like', $post))->assertRedirect();
+    $this->actingAs($newUser)->post(route('social.posts.reply', $post), ['body' => 'Instant reply!'])->assertRedirect();
+    $this->actingAs($newUser)->post(route('follows.toggle', $other))->assertRedirect();
+    $this->actingAs($newUser)->post(route('messages.start'), ['username' => $other->username])->assertRedirect();
+
+    expect($post->fresh()->likes_count)->toBe(1)
+        ->and($post->fresh()->comments_count)->toBe(1)
+        ->and($newUser->hasFollowed($other))->toBeTrue();
 });

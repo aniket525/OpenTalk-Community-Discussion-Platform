@@ -30,7 +30,7 @@
             </x-alert>
         @endif
 
-        @if (! auth()->user()->isSuspended() && auth()->user()->hasVerifiedEmail() && $activeTab !== 'discussions')
+        @if (! auth()->user()->isSuspended() && $activeTab !== 'discussions')
             <section class="adda-composer" id="composer" aria-label="Create a post">
                 @if ($errors->has('body') || $errors->has('images') || $errors->has('images.*'))
                     <x-alert type="error">{{ $errors->first() }}</x-alert>

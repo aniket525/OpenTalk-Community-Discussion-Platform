@@ -14,12 +14,12 @@ class UserPolicy
 
     public function update(User $actor, User $target): bool
     {
-        return $actor->id === $target->id && $actor->hasVerifiedEmail();
+        return $actor->id === $target->id;
     }
 
     public function suspend(User $actor, User $target, ?Category $category = null): bool
     {
-        if ($actor->isSuspended() || ! $actor->hasVerifiedEmail() || $actor->id === $target->id) {
+        if ($actor->isSuspended() || $actor->id === $target->id) {
             return false;
         }
 
@@ -45,7 +45,7 @@ class UserPolicy
 
     public function warn(User $actor, User $target): bool
     {
-        if ($actor->isSuspended() || ! $actor->hasVerifiedEmail() || $actor->id === $target->id) {
+        if ($actor->isSuspended() || $actor->id === $target->id) {
             return false;
         }
 
@@ -63,7 +63,6 @@ class UserPolicy
     public function report(User $actor, User $target): bool
     {
         return ! $actor->isSuspended()
-            && $actor->hasVerifiedEmail()
             && $actor->id !== $target->id;
     }
 }
