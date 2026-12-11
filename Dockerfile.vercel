@@ -1,0 +1,40 @@
+FROM node:22-alpine AS assets
+
+WORKDIR /app
+
+COPY package*.json ./
+RUN npm ci
+
+COPY . .
+RUN npm run build
+
+
+FROM dunglas/frankenphp:php8.2
+
+WORKDIR /app
+
+COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
+
+RUN install-php-extensions \
+    pdo_mysql \
+    mbstring \
+    bcmath \
+    exif \
+    gd \
+    pcntl \
+    zip \
+    intl \
+    opcache
+
+COPY . .
+COPY Caddyfile /etc/caddy/Caddyfile
+COPY --from=assets /app/public/build /app/public/build
+
+RUN composer install --no-dev --optimize-autoloader --no-interaction
+
+RUN chmod -R 775 storage bootstrap/cache
+
+ENV APP_ENV=production
+ENV APP_DEBUG=false
+
+CMD ["sh", "-c", "php artisan config:clear && php artisan route:clear && php artisan view:clear && frankenphp run --config /etc/caddy/Caddyfile"]
