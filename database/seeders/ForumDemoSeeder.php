@@ -38,10 +38,10 @@ class ForumDemoSeeder extends Seeder
 
             $admin = $this->upsertUser(
                 email: 'admin@adda.local',
-                name: 'Adda Admin',
+                name: 'OpenTalk Admin',
                 username: 'adda_admin',
                 role: UserRole::Admin,
-                bio: 'Platform administrator for Adda.',
+                bio: 'Platform administrator for OpenTalk.',
                 hashedPassword: $demoPassword
             );
 
@@ -97,11 +97,11 @@ class ForumDemoSeeder extends Seeder
                 [
                     'category' => 'general',
                     'author' => $admin,
-                    'title' => 'Welcome to Adda: Community Guidelines and Posting Norms',
+                    'title' => 'Welcome to OpenTalk: Community Guidelines and Posting Norms',
                     'slug' => 'welcome-to-adda-community-guidelines',
                     'pinned' => true,
                     'locked' => false,
-                    'opening' => 'Welcome to **Adda**. Keep discussions constructive, cite sources when making technical claims, and use the report button when something needs moderator attention.',
+                    'opening' => 'Welcome to **OpenTalk**. Keep discussions constructive, cite sources when making technical claims, and use the report button when something needs moderator attention.',
                     'replies' => [
                         ['user' => $members[0], 'body' => 'Glad to be here. Looking forward to deeper technical threads without algorithmic noise.'],
                         ['user' => $members[2], 'body' => 'The high-contrast layout makes long threads very easy to read.'],
@@ -163,7 +163,7 @@ class ForumDemoSeeder extends Seeder
                     'slug' => 'monthly-community-roundup-november',
                     'pinned' => false,
                     'locked' => true,
-                    'opening' => 'Archive of last month’s most active discussions and open-source releases shared by Adda members.',
+                    'opening' => 'Archive of last month’s most active discussions and open-source releases shared by OpenTalk members.',
                     'replies' => [
                         ['user' => $members[1], 'body' => 'Thanks for putting these summaries together!'],
                     ],

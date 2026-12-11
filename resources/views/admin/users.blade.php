@@ -1,5 +1,5 @@
 <x-layouts.app title="Admin · Users" :hide-right-rail="true">
-    <p class="adda-kicker">{{ config('app.name', 'Adda') }} · Administration</p>
+    <p class="adda-kicker">{{ config('app.name', 'OpenTalk') }} · Administration</p>
     <h1 class="adda-headline">Users &amp; roles</h1>
     <p class="adda-subhead">Search members, manage roles, and enforce account suspensions.</p>
 

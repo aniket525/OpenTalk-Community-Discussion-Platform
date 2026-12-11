@@ -1,7 +1,7 @@
 <x-layouts.app title="Communities">
     <div class="adda-page-head">
         <div>
-            <p class="adda-kicker">{{ config('app.name', 'Adda') }}</p>
+            <p class="adda-kicker">{{ config('app.name', 'OpenTalk') }}</p>
             <h1 class="adda-headline">Communities</h1>
             <p class="adda-subhead">Topic-focused spaces for structured discussions and community posts.</p>
         </div>

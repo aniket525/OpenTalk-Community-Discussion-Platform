@@ -56,12 +56,17 @@ class ThreadController extends Controller
 
         $threadService->recordView($thread);
 
-        $canSeeHidden = $request->user()?->moderatesCategory($thread->category_id) ?? false;
-        $viewerId = $request->user()?->id;
+        $viewer = $request->user();
+        $canSeeHidden = $viewer?->moderatesCategory($thread->category_id) ?? false;
+        $viewerId = $viewer?->id;
+        $blockedIds = $viewer ? $viewer->allBlockedUserIds() : [];
 
         $commentLoader = fn ($query) => $query
             ->when(! $canSeeHidden, fn ($c) => $c->where('is_hidden', false))
-            ->with('author')
+            ->whereHas('author', fn ($a) => $a->where('is_active', true))
+            ->when(! empty($blockedIds), fn ($c) => $c->whereNotIn('user_id', $blockedIds))
+            ->with(['author.profile'])
+            ->when($viewerId, fn ($c) => $c->with(['votes' => fn ($v) => $v->where('user_id', $viewerId)]))
             ->orderBy('created_at')
             ->orderBy('id');
 

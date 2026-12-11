@@ -1,5 +1,5 @@
 <x-layouts.app title="Admin · Categories" :hide-right-rail="true">
-    <p class="adda-kicker">{{ config('app.name', 'Adda') }} · Administration</p>
+    <p class="adda-kicker">{{ config('app.name', 'OpenTalk') }} · Administration</p>
     <h1 class="adda-headline">Categories</h1>
     <p class="adda-subhead">Create categories, manage ordering, toggle availability, and assign moderators.</p>
 

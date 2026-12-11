@@ -1,12 +1,12 @@
 <x-layouts.app title="Explore">
-    <p class="adda-kicker">{{ config('app.name', 'Adda') }}</p>
+    <p class="adda-kicker">{{ config('app.name', 'OpenTalk') }}</p>
     <h1 class="adda-headline">Explore</h1>
     <p class="adda-subhead">Discover trending hashtags, popular posts, people, communities, and groups.</p>
 
     <form action="{{ route('search.index') }}" method="GET" class="adda-search-form" role="search" style="margin-bottom: 1.5rem;">
         <div class="adda-search-controls">
             <div class="adda-field" style="flex: 2 1 260px;">
-                <label class="skip-link" for="explore-q">Search Adda</label>
+                <label class="skip-link" for="explore-q">Search OpenTalk</label>
                 <input id="explore-q" name="q" type="search" class="adda-input" placeholder="Search users, posts, #hashtags, communities, or groups..." maxlength="100" required>
             </div>
             <div class="adda-search-submit">
@@ -51,7 +51,7 @@
     <section class="adda-section" aria-labelledby="explore-users-heading">
         <h2 id="explore-users-heading" class="adda-section-title">Suggested members</h2>
         @if ($suggestedUsers->isEmpty())
-            <x-empty-state title="No suggested users" body="Check back as more members join Adda." />
+            <x-empty-state title="No suggested users" body="Check back as more members join OpenTalk." />
         @else
             <ul class="thread-row-list">
                 @foreach ($suggestedUsers as $suggestedUser)

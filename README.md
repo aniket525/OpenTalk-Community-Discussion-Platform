@@ -1,6 +1,8 @@
-# ADDA – Social Networking & Community Discussion Platform
+# OpenTalk – Online Forum Platform
 
-ADDA is a social networking and community discussion platform built on **Laravel 12**, **Blade**, **Livewire 4**, **Vite**, **MySQL / MariaDB**, and **Pest**. It combines an X-inspired three-column timeline and hashtag discovery experience with structured Reddit-style topic communities, member-created Discord-style groups, private one-to-one messaging, and role-scoped moderation.
+> **Share. Discuss. Connect.**
+
+OpenTalk is an online forum, social networking, and community discussion platform built on **Laravel 12**, **Blade**, **Livewire 4**, **Vite**, **MySQL / MariaDB**, and **Pest**. It combines an X-inspired three-column timeline and hashtag discovery experience with structured Reddit-style topic communities, member-created Discord-style groups, private one-to-one messaging, and role-scoped moderation.
 
 ---
 
@@ -17,7 +19,7 @@ ADDA is a social networking and community discussion platform built on **Laravel
 ## Folder Structure
 
 ```text
-Adda/
+OpenTalk/
 ├── app/
 │   ├── Actions/Fortify/       # Registration, password validation, resets, profile info updates
 │   ├── Console/Commands/      # Interactive first-admin command (adda:create-admin)
@@ -97,7 +99,7 @@ php artisan storage:link
 Configure `.env` with your local database credentials (never commit `.env` or secrets):
 
 ```env
-APP_NAME=ADDA
+APP_NAME=OpenTalk
 DB_CONNECTION=mysql
 DB_HOST=127.0.0.1
 DB_PORT=3307

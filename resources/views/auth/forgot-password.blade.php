@@ -1,6 +1,6 @@
 <x-layouts.app title="Reset password">
     <div class="adda-auth-shell">
-        <p class="adda-kicker">{{ config('app.name', 'Adda') }}</p>
+        <p class="adda-kicker">{{ config('app.name', 'OpenTalk') }}</p>
         <h1 class="adda-headline">Reset password</h1>
         <p class="adda-subhead">Enter your email address to receive a password reset link.</p>
 

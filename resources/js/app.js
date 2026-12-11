@@ -217,6 +217,18 @@ document.addEventListener('submit', (event) => {
         return;
     }
 
+    if (form.hasAttribute('data-comment-vote-form')) {
+        event.preventDefault();
+        handleCommentVoteSubmit(form, event.submitter);
+        return;
+    }
+
+    if (form.hasAttribute('data-comment-ajax-form')) {
+        event.preventDefault();
+        handleCommentAjaxSubmit(form);
+        return;
+    }
+
     const confirmMessage = form.dataset.confirm;
     if (confirmMessage && !window.confirm(confirmMessage)) {
         event.preventDefault();
@@ -595,8 +607,378 @@ document.addEventListener('click', (event) => {
             composerBody.focus();
             composerBody.scrollIntoView({ behavior: 'smooth', block: 'center' });
         }
+        return;
+    }
+
+    const postReplyToggleBtn = target.closest('[data-post-reply-toggle]');
+    if (postReplyToggleBtn instanceof HTMLButtonElement) {
+        const postId = postReplyToggleBtn.dataset.postReplyToggle;
+        const username = postReplyToggleBtn.dataset.replyUsername || '';
+        const panel = postId ? document.getElementById(`post-reply-panel-${postId}`) : null;
+        if (panel instanceof HTMLElement) {
+            const banner = panel.querySelector('[data-post-reply-banner]');
+            const targetLabel = panel.querySelector('[data-reply-target]');
+            const bodyInput = panel.querySelector('input[name="body"], textarea[name="body"]');
+            if (targetLabel && username) {
+                targetLabel.textContent = `@${username}`;
+            }
+            if (banner instanceof HTMLElement) {
+                banner.hidden = false;
+            }
+            panel.classList.add('is-replying-active');
+            postReplyToggleBtn.setAttribute('aria-expanded', 'true');
+            panel.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            insertMentionIntoField(bodyInput, username);
+        }
+        return;
+    }
+
+    const postReplyCancelBtn = target.closest('[data-post-reply-cancel]');
+    if (postReplyCancelBtn instanceof HTMLButtonElement) {
+        const postId = postReplyCancelBtn.dataset.postReplyCancel;
+        const panel = postId ? document.getElementById(`post-reply-panel-${postId}`) : null;
+        const toggleBtn = postId ? document.querySelector(`[data-post-reply-toggle="${postId}"]`) : null;
+        if (panel instanceof HTMLElement) {
+            clearAutoMentionIfUnmodified(panel.querySelector('input[name="body"], textarea[name="body"]'));
+            const banner = panel.querySelector('[data-post-reply-banner]');
+            const errEl = panel.querySelector('[data-comment-error]');
+            if (banner instanceof HTMLElement) {
+                banner.hidden = true;
+            }
+            if (errEl instanceof HTMLElement) {
+                errEl.hidden = true;
+                errEl.textContent = '';
+            }
+            panel.classList.remove('is-replying-active');
+        }
+        if (toggleBtn instanceof HTMLButtonElement) {
+            toggleBtn.setAttribute('aria-expanded', 'false');
+            toggleBtn.focus();
+        }
+        return;
+    }
+
+    const replyToggleBtn = target.closest('[data-comment-reply-toggle]');
+    if (replyToggleBtn instanceof HTMLButtonElement) {
+        const commentId = replyToggleBtn.dataset.commentReplyToggle;
+        const username = replyToggleBtn.dataset.replyUsername || '';
+        const panel = commentId ? document.getElementById(`comment-reply-panel-${commentId}`) : null;
+        if (panel instanceof HTMLElement) {
+            const nextHidden = !panel.hidden;
+            panel.hidden = nextHidden;
+            replyToggleBtn.setAttribute('aria-expanded', nextHidden ? 'false' : 'true');
+            if (!nextHidden) {
+                const errEl = panel.querySelector('[data-comment-error]');
+                if (errEl instanceof HTMLElement) {
+                    errEl.hidden = true;
+                    errEl.textContent = '';
+                }
+                const textarea = panel.querySelector('textarea[name="body"]');
+                insertMentionIntoField(textarea, username);
+            } else {
+                clearAutoMentionIfUnmodified(panel.querySelector('textarea[name="body"]'));
+            }
+        }
+        return;
+    }
+
+    const discussionRepliesBtn = target.closest('[data-discussion-replies-toggle]');
+    if (discussionRepliesBtn instanceof HTMLButtonElement) {
+        const postId = discussionRepliesBtn.dataset.discussionRepliesToggle;
+        const container = postId ? document.getElementById(`post-comments-${postId}`) : null;
+        if (container instanceof HTMLElement) {
+            const expanded = container.hidden;
+            const count = Number(discussionRepliesBtn.dataset.repliesCount || 0);
+            setRepliesToggleState(discussionRepliesBtn, container, expanded, count);
+        }
+        return;
+    }
+
+    const commentRepliesBtn = target.closest('[data-comment-replies-toggle]');
+    if (commentRepliesBtn instanceof HTMLButtonElement) {
+        const commentId = commentRepliesBtn.dataset.commentRepliesToggle;
+        const container = commentId ? document.getElementById(`comment-replies-${commentId}`) : null;
+        if (container instanceof HTMLElement) {
+            const expanded = container.hidden;
+            const count = Number(commentRepliesBtn.dataset.repliesCount || 0);
+            setRepliesToggleState(commentRepliesBtn, container, expanded, count);
+        }
+        return;
+    }
+
+    const replyCancelBtn = target.closest('[data-comment-reply-cancel]');
+    if (replyCancelBtn instanceof HTMLButtonElement) {
+        const commentId = replyCancelBtn.dataset.commentReplyCancel;
+        const panel = commentId ? document.getElementById(`comment-reply-panel-${commentId}`) : null;
+        const toggleBtn = commentId ? document.querySelector(`[data-comment-reply-toggle="${commentId}"]`) : null;
+        if (panel instanceof HTMLElement) {
+            clearAutoMentionIfUnmodified(panel.querySelector('textarea[name="body"]'));
+            panel.hidden = true;
+            const errEl = panel.querySelector('[data-comment-error]');
+            if (errEl instanceof HTMLElement) {
+                errEl.hidden = true;
+                errEl.textContent = '';
+            }
+        }
+        if (toggleBtn instanceof HTMLButtonElement) {
+            toggleBtn.setAttribute('aria-expanded', 'false');
+            toggleBtn.focus();
+        }
     }
 });
+
+function insertMentionIntoField(field, username) {
+    if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement)) {
+        return;
+    }
+
+    const cleanHandle = (username || '').replace(/^@+/, '').trim();
+    if (cleanHandle === '') {
+        field.focus();
+        return;
+    }
+
+    const mention = `@${cleanHandle}`;
+    const escaped = cleanHandle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const alreadyPresent = new RegExp(`(?:^|\\s)@${escaped}(?:\\b|\\s|$)`, 'i').test(field.value);
+
+    if (!alreadyPresent) {
+        const current = field.value;
+        if (current.trim() === '') {
+            field.value = `${mention} `;
+        } else {
+            field.value = `${mention} ${current.replace(/^\s+/, '')}`;
+        }
+        field.dataset.autoMention = mention;
+    }
+
+    field.focus();
+    const len = field.value.length;
+    if (typeof field.setSelectionRange === 'function') {
+        field.setSelectionRange(len, len);
+    }
+}
+
+function clearAutoMentionIfUnmodified(field) {
+    if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement)) {
+        return;
+    }
+
+    const autoMention = (field.dataset.autoMention || '').trim();
+    if (autoMention === '') {
+        return;
+    }
+
+    if (field.value.trim() === autoMention) {
+        field.value = '';
+    }
+    delete field.dataset.autoMention;
+}
+
+async function handleCommentAjaxSubmit(form) {
+    if (form.dataset.submitting === 'true') {
+        return;
+    }
+
+    const submitBtn = form.querySelector('button[type="submit"]');
+    const bodyField = form.querySelector('[name="body"]');
+    const errorEl = form.querySelector('[data-comment-error]');
+    const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+
+    if (errorEl instanceof HTMLElement) {
+        errorEl.hidden = true;
+        errorEl.textContent = '';
+    }
+
+    form.dataset.submitting = 'true';
+    if (submitBtn instanceof HTMLButtonElement) {
+        submitBtn.dataset.originalText = submitBtn.textContent ?? '';
+        submitBtn.disabled = true;
+        if (submitBtn.dataset.loadingText) {
+            submitBtn.textContent = submitBtn.dataset.loadingText;
+        }
+    }
+
+    try {
+        const response = await fetch(form.action, {
+            method: 'POST',
+            headers: {
+                'Accept': 'application/json',
+                'X-CSRF-TOKEN': csrf,
+                'X-Requested-With': 'XMLHttpRequest',
+            },
+            body: new FormData(form),
+        });
+
+        const payload = await response.json().catch(() => ({}));
+
+        if (!response.ok) {
+            const firstErr = payload?.errors
+                ? Object.values(payload.errors).flat()[0]
+                : (payload?.message || 'Unable to post reply.');
+            if (errorEl instanceof HTMLElement) {
+                errorEl.textContent = String(firstErr);
+                errorEl.hidden = false;
+            }
+            return;
+        }
+
+        const containerId = form.dataset.targetContainer;
+        const container = containerId ? document.getElementById(containerId) : null;
+        if (container instanceof HTMLElement && typeof payload.html === 'string') {
+            container.hidden = false;
+            container.insertAdjacentHTML('beforeend', payload.html);
+        }
+
+        const postId = payload?.post_id;
+        const postCommentsCount = typeof payload?.post_comments_count === 'number' ? payload.post_comments_count : null;
+        if (postId && postCommentsCount !== null) {
+            document.querySelectorAll(`[data-post-reply-count="${postId}"]`).forEach((el) => {
+                el.textContent = String(postCommentsCount);
+            });
+
+            const discussionBar = document.querySelector(`[data-discussion-replies-bar="${postId}"]`);
+            if (discussionBar instanceof HTMLElement) {
+                discussionBar.hidden = postCommentsCount <= 0;
+            }
+
+            const discussionBtn = document.querySelector(`[data-discussion-replies-toggle="${postId}"]`);
+            const postCommentsEl = document.getElementById(`post-comments-${postId}`);
+            if (discussionBtn instanceof HTMLButtonElement && postCommentsEl instanceof HTMLElement) {
+                setRepliesToggleState(discussionBtn, postCommentsEl, true, postCommentsCount);
+            }
+
+            const postArticle = document.getElementById(`post-${postId}`);
+            if (postArticle?.classList.contains('adda-post--opening')) {
+                const summaryEl = document.querySelector('[data-thread-replies-summary]');
+                if (summaryEl instanceof HTMLElement) {
+                    const currentSummaryCount = Number.parseInt(summaryEl.textContent || '0', 10);
+                    if (!Number.isNaN(currentSummaryCount)) {
+                        const nextTotal = currentSummaryCount + 1;
+                        summaryEl.textContent = `${nextTotal} ${nextTotal === 1 ? 'reply' : 'replies'}`;
+                    }
+                }
+            }
+        }
+
+        const parentId = payload?.parent_id;
+        const parentRepliesCount = typeof payload?.parent_replies_count === 'number' ? payload.parent_replies_count : null;
+        if (parentId && parentRepliesCount !== null) {
+            document.querySelectorAll(`[data-comment-reply-count="${parentId}"]`).forEach((el) => {
+                el.textContent = String(parentRepliesCount);
+            });
+
+            const commentRepliesBtn = document.querySelector(`[data-comment-replies-toggle="${parentId}"]`);
+            const commentRepliesEl = document.getElementById(`comment-replies-${parentId}`);
+            if (commentRepliesBtn instanceof HTMLButtonElement && commentRepliesEl instanceof HTMLElement) {
+                setRepliesToggleState(commentRepliesBtn, commentRepliesEl, true, parentRepliesCount);
+            }
+        }
+
+        if (bodyField instanceof HTMLInputElement || bodyField instanceof HTMLTextAreaElement) {
+            bodyField.value = '';
+            delete bodyField.dataset.autoMention;
+        }
+
+        const postPanel = form.closest('.adda-post-composer-box');
+        if (postPanel instanceof HTMLElement) {
+            const banner = postPanel.querySelector('[data-post-reply-banner]');
+            if (banner instanceof HTMLElement) {
+                banner.hidden = true;
+            }
+            postPanel.classList.remove('is-replying-active');
+        }
+
+        const panel = form.closest('.adda-comment-reply-panel');
+        if (panel instanceof HTMLElement) {
+            panel.hidden = true;
+            const parentId = form.querySelector('input[name="parent_id"]')?.value;
+            const toggleBtn = parentId ? document.querySelector(`[data-comment-reply-toggle="${parentId}"]`) : null;
+            if (toggleBtn instanceof HTMLButtonElement) {
+                toggleBtn.setAttribute('aria-expanded', 'false');
+            }
+        }
+    } catch (_) {
+        if (errorEl instanceof HTMLElement) {
+            errorEl.textContent = 'Network error. Please try again.';
+            errorEl.hidden = false;
+        }
+    } finally {
+        form.dataset.submitting = 'false';
+        if (submitBtn instanceof HTMLButtonElement) {
+            submitBtn.disabled = false;
+            if (submitBtn.dataset.originalText) {
+                submitBtn.textContent = submitBtn.dataset.originalText;
+            }
+        }
+    }
+}
+
+async function handleCommentVoteSubmit(form, submitter) {
+    if (form.dataset.submitting === 'true') {
+        return;
+    }
+
+    const voteType = submitter instanceof HTMLButtonElement ? Number(submitter.value) : 0;
+    if (voteType !== 1 && voteType !== -1) {
+        return;
+    }
+
+    const buttons = Array.from(form.querySelectorAll('button[data-vote-btn]'));
+    const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+
+    form.dataset.submitting = 'true';
+    buttons.forEach((btn) => {
+        btn.disabled = true;
+    });
+
+    try {
+        const response = await fetch(form.action, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json',
+                'X-CSRF-TOKEN': csrf,
+                'X-Requested-With': 'XMLHttpRequest',
+            },
+            body: JSON.stringify({ vote_type: voteType }),
+        });
+
+        if (!response.ok) {
+            return;
+        }
+
+        const data = await response.json();
+        const likesEl = form.querySelector('[data-likes-count]');
+        const dislikesEl = form.querySelector('[data-dislikes-count]');
+        const likeBtn = form.querySelector('[data-vote-btn="1"]');
+        const dislikeBtn = form.querySelector('[data-vote-btn="-1"]');
+
+        if (likesEl && typeof data.likes_count === 'number') {
+            likesEl.textContent = String(data.likes_count);
+        }
+        if (dislikesEl && typeof data.dislikes_count === 'number') {
+            dislikesEl.textContent = String(data.dislikes_count);
+        }
+        if (likeBtn instanceof HTMLButtonElement) {
+            const active = data.user_vote === 1;
+            likeBtn.classList.toggle('is-liked', active);
+            likeBtn.setAttribute('aria-pressed', active ? 'true' : 'false');
+        }
+        if (dislikeBtn instanceof HTMLButtonElement) {
+            const active = data.user_vote === -1;
+            dislikeBtn.classList.toggle('is-disliked', active);
+            dislikeBtn.setAttribute('aria-pressed', active ? 'true' : 'false');
+        }
+    } catch (_) {
+        // Ignore transient failures gracefully
+    } finally {
+        form.dataset.submitting = 'false';
+        buttons.forEach((btn) => {
+            btn.disabled = false;
+        });
+    }
+}
 
 document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') {
@@ -790,3 +1172,51 @@ document.addEventListener('dblclick', (event) => {
     applyWorkspaceLayout();
     saveWorkspaceLayout();
 });
+
+function setRepliesToggleState(button, container, expanded, count) {
+    const safeCount = Math.max(0, Number(count) || 0);
+    button.dataset.repliesCount = String(safeCount);
+    button.hidden = safeCount <= 0;
+    container.hidden = !expanded;
+    button.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+    button.textContent = expanded ? `Hide replies (${safeCount})` : `Show replies (${safeCount})`;
+}
+
+function expandTargetCommentFromHash() {
+    const hash = window.location.hash || '';
+    if (!/^#comment-\d+$/.test(hash)) {
+        return;
+    }
+
+    const targetComment = document.querySelector(hash);
+    if (!(targetComment instanceof HTMLElement)) {
+        return;
+    }
+
+    let cursor = targetComment.parentElement;
+    while (cursor instanceof HTMLElement) {
+        if (cursor.classList.contains('adda-comment-children')) {
+            const commentId = cursor.id.replace('comment-replies-', '');
+            const btn = document.querySelector(`[data-comment-replies-toggle="${commentId}"]`);
+            if (btn instanceof HTMLButtonElement) {
+                setRepliesToggleState(btn, cursor, true, Number(btn.dataset.repliesCount || 0));
+            } else {
+                cursor.hidden = false;
+            }
+        } else if (cursor.classList.contains('adda-comment-list')) {
+            const postId = cursor.id.replace('post-comments-', '');
+            const btn = document.querySelector(`[data-discussion-replies-toggle="${postId}"]`);
+            if (btn instanceof HTMLButtonElement) {
+                setRepliesToggleState(btn, cursor, true, Number(btn.dataset.repliesCount || 0));
+            } else {
+                cursor.hidden = false;
+            }
+        }
+        cursor = cursor.parentElement;
+    }
+
+    targetComment.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+document.addEventListener('DOMContentLoaded', expandTargetCommentFromHash);
+window.addEventListener('hashchange', expandTargetCommentFromHash);

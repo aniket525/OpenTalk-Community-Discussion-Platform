@@ -1,7 +1,7 @@
 <x-layouts.app title="Groups">
     <div class="adda-page-head">
         <div>
-            <p class="adda-kicker">{{ config('app.name', 'Adda') }}</p>
+            <p class="adda-kicker">{{ config('app.name', 'OpenTalk') }}</p>
             <h1 class="adda-headline">Groups</h1>
             <p class="adda-subhead">Member-created public, private, and invite-only discussion groups.</p>
         </div>

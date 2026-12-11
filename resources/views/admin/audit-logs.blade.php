@@ -1,7 +1,7 @@
 <x-layouts.app title="Admin · Audit Logs" :hide-right-rail="true">
-    <p class="adda-kicker">{{ config('app.name', 'Adda') }} · Administration</p>
+    <p class="adda-kicker">{{ config('app.name', 'OpenTalk') }} · Administration</p>
     <h1 class="adda-headline">Moderation audit logs</h1>
-    <p class="adda-subhead">Immutable record of moderation and suspension actions across Adda.</p>
+    <p class="adda-subhead">Immutable record of moderation and suspension actions across OpenTalk.</p>
 
     @include('admin._nav')
 

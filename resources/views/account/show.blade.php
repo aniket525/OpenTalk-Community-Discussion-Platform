@@ -166,7 +166,7 @@
             <h2 class="adda-section-title">Deactivate or delete account</h2>
             <p class="adda-hint">Deactivating signs you out and disables login. Requesting deletion marks your account for removal while preserving referential integrity.</p>
 
-            <form method="POST" action="{{ route('account.deactivate') }}" class="adda-form" data-confirm="Deactivate your Adda account now?" style="margin-bottom: 1.5rem;">
+            <form method="POST" action="{{ route('account.deactivate') }}" class="adda-form" data-confirm="Deactivate your OpenTalk account now?" style="margin-bottom: 1.5rem;">
                 @csrf
                 <div class="adda-field">
                     <label class="adda-label" for="deactivate_password">Current password</label>

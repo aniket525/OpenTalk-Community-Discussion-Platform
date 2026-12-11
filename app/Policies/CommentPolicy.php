@@ -24,6 +24,17 @@ class CommentPolicy
             return false;
         }
 
+        $comment->loadMissing('author');
+        if ($comment->author) {
+            if ($comment->author->isDeactivated() && ! ($user?->isAdmin() ?? false)) {
+                return false;
+            }
+
+            if ($user && $comment->author->hasBlockRelationshipWith($user)) {
+                return false;
+            }
+        }
+
         if ($comment->is_hidden || $post->is_hidden || $thread->is_hidden) {
             return $user !== null && ! $user->isDeactivated() && $user->moderatesCategory($thread->category_id);
         }
@@ -86,5 +97,15 @@ class CommentPolicy
             && ! $comment->post?->is_hidden
             && ! $comment->post?->thread?->is_hidden
             && $user->id !== $comment->user_id;
+    }
+
+    public function vote(User $user, Comment $comment): bool
+    {
+        return ! $user->isDeactivated()
+            && ! $user->isSuspended()
+            && $this->view($user, $comment)
+            && ! $comment->is_hidden
+            && ! $comment->post?->is_hidden
+            && ! $comment->post?->thread?->is_hidden;
     }
 }

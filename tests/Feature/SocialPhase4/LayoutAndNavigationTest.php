@@ -25,7 +25,8 @@ test('guests see login and register actions anchored in sidebar bottom and theme
     $response = $this->get(route('home'))->assertOk();
     $html = $response->getContent();
 
-    $response->assertSee('ADDA')
+    $response->assertSee('OpenTalk')
+        ->assertSee('Share. Discuss. Connect.')
         ->assertSee('Log in')
         ->assertSee('Register')
         ->assertSee('Trending hashtags')

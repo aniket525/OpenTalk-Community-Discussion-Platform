@@ -120,6 +120,9 @@ Route::middleware(['auth', 'not.suspended'])->group(function () {
     Route::post('/posts/{post}/comments', [CommentController::class, 'store'])
         ->middleware('throttle:posting')
         ->name('comments.store');
+    Route::post('/comments/{comment}/vote', [CommentController::class, 'vote'])
+        ->middleware('throttle:voting')
+        ->name('comments.vote');
     Route::get('/comments/{comment}/edit', [CommentController::class, 'edit'])->name('comments.edit');
     Route::put('/comments/{comment}', [CommentController::class, 'update'])->name('comments.update');
     Route::delete('/comments/{comment}', [CommentController::class, 'destroy'])->name('comments.destroy');

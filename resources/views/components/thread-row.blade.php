@@ -1,7 +1,7 @@
 @props(['thread', 'showCategory' => true])
 
 @php
-    $replyCount = max(0, (int) $thread->posts_count - 1);
+    $replyCount = (int) ($thread->openingPost?->comments_count ?? max(0, (int) $thread->posts_count - 1));
     $voteTotal = (int) ($thread->votes_total ?? $thread->openingPost?->score ?? 0);
 @endphp
 

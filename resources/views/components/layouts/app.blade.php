@@ -45,7 +45,7 @@
                 </button>
                 <a href="{{ route('home') }}" class="adda-brand">
                     <x-adda-logo :size="24" />
-                    <span>{{ strtoupper($siteName) === 'ADDA' ? 'ADDA' : $siteName }}</span>
+                    <span>{{ $siteName }}</span>
                 </a>
             </div>
 
@@ -76,7 +76,7 @@
                 <div class="adda-sidebar-brand-row">
                     <a href="{{ route('home') }}" class="adda-brand adda-brand--desktop">
                         <x-adda-logo :size="30" />
-                        <span class="adda-nav-label">{{ strtoupper($siteName) === 'ADDA' ? 'ADDA' : $siteName }}</span>
+                        <span class="adda-nav-label">{{ $siteName }}</span>
                     </a>
                     <div style="display: inline-flex; align-items: center; gap: 0.25rem;">
                         <button type="button" class="adda-icon-btn adda-tablet-collapse-btn" data-sidebar-collapse aria-label="Toggle sidebar labels" title="Toggle sidebar labels">
@@ -350,13 +350,13 @@
                 <div class="adda-sidebar-right-inner">
                     <div class="adda-rail-top-row">
                         <form action="{{ route('search.index') }}" method="GET" class="adda-rail-search" role="search" style="flex: 1 1 auto; min-width: 0;">
-                            <label class="skip-link" for="rail-search-input">Search Adda</label>
+                            <label class="skip-link" for="rail-search-input">Search OpenTalk</label>
                             <input
                                 id="rail-search-input"
                                 name="q"
                                 type="search"
                                 value="{{ request('q') }}"
-                                placeholder="Search Adda..."
+                                placeholder="Search OpenTalk..."
                                 class="adda-rail-search-input"
                             >
                         </form>
@@ -454,7 +454,7 @@
                                     <li>
                                         <a href="{{ route('threads.show', $discussion) }}" class="adda-rail-item">
                                             <strong>{{ \Illuminate\Support\Str::limit($discussion->title, 55) }}</strong>
-                                            <span>{{ $discussion->category?->name }} · {{ $discussion->replies_count }} replies</span>
+                                            <span>{{ $discussion->category?->name }} · {{ (int) ($discussion->openingPost?->comments_count ?? max(0, (int) $discussion->posts_count - 1)) }} {{ \Illuminate\Support\Str::plural('reply', (int) ($discussion->openingPost?->comments_count ?? max(0, (int) $discussion->posts_count - 1))) }}</span>
                                         </a>
                                     </li>
                                 @endforeach

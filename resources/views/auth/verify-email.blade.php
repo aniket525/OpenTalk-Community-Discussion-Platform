@@ -1,9 +1,9 @@
 <x-layouts.app title="Verify email">
     <div class="adda-auth-shell">
-        <p class="adda-kicker">{{ config('app.name', 'Adda') }}</p>
+        <p class="adda-kicker">{{ config('app.name', 'OpenTalk') }}</p>
         <h1 class="adda-headline">Verify your email</h1>
         <p class="adda-subhead">
-            Check your inbox for a verification link before posting or interacting on Adda.
+            Check your inbox for a verification link before posting or interacting on OpenTalk.
         </p>
 
         @if (session('status') === 'verification-link-sent')

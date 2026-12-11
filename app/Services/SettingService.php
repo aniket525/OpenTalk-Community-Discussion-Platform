@@ -15,8 +15,8 @@ class SettingService
     public function defaults(): array
     {
         return [
-            'site_name' => (string) config('app.name', 'Adda'),
-            'site_tagline' => 'Community discussions',
+            'site_name' => (string) config('app.name', 'OpenTalk'),
+            'site_tagline' => 'Share. Discuss. Connect.',
             'registration_enabled' => '1',
             'threads_per_page' => '15',
             'posting_guidelines' => 'Keep discussions constructive, cite sources when making technical claims, and report policy violations.',
@@ -59,16 +59,16 @@ class SettingService
 
     public function siteName(): string
     {
-        $name = trim((string) $this->get('site_name', (string) config('app.name', 'Adda')));
+        $name = trim((string) $this->get('site_name', (string) config('app.name', 'OpenTalk')));
 
-        return $name !== '' ? $name : 'Adda';
+        return $name !== '' ? $name : 'OpenTalk';
     }
 
     public function siteTagline(): string
     {
-        $tagline = trim((string) $this->get('site_tagline', 'Community discussions'));
+        $tagline = trim((string) $this->get('site_tagline', 'Share. Discuss. Connect.'));
 
-        return $tagline !== '' ? $tagline : 'Community discussions';
+        return $tagline !== '' ? $tagline : 'Share. Discuss. Connect.';
     }
 
     public function registrationEnabled(): bool

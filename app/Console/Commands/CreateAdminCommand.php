@@ -28,7 +28,7 @@ class CreateAdminCommand extends Command
      *
      * @var string
      */
-    protected $description = 'Safely create the first administrator account for Adda';
+    protected $description = 'Safely create the first administrator account for OpenTalk';
 
     /**
      * Execute the console command.

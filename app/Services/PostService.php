@@ -110,5 +110,10 @@ class PostService
         $thread->posts_count = $count;
         $thread->last_posted_at = $latestCreatedAt ?? $thread->created_at;
         $thread->save();
+
+        $openingPost = $thread->openingPost()->first();
+        if ($openingPost) {
+            app(SocialPostService::class)->syncCommentsCount($openingPost);
+        }
     }
 }

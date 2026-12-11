@@ -1,5 +1,5 @@
 <x-layouts.app title="Admin" :hide-right-rail="true">
-    <p class="adda-kicker">{{ config('app.name', 'Adda') }} · Administration</p>
+    <p class="adda-kicker">{{ config('app.name', 'OpenTalk') }} · Administration</p>
     <h1 class="adda-headline">Admin panel</h1>
     <p class="adda-subhead">Monitor platform metrics, manage users, roles, categories, communities, groups, and audit logs.</p>
 

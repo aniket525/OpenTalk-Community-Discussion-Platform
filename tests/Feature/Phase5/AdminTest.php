@@ -102,7 +102,7 @@ test('admin can update forum settings and filter audit logs', function () {
 
     $this->actingAs($admin)
         ->put(route('admin.settings.update'), [
-            'site_name' => 'Adda',
+            'site_name' => 'OpenTalk',
             'site_tagline' => 'Focused technical discussions',
             'registration_enabled' => '1',
             'threads_per_page' => 20,

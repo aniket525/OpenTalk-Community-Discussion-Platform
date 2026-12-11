@@ -1,5 +1,5 @@
 <x-layouts.app title="Moderation" :hide-right-rail="true">
-    <p class="adda-kicker">{{ config('app.name', 'Adda') }} · Moderation</p>
+    <p class="adda-kicker">{{ config('app.name', 'OpenTalk') }} · Moderation</p>
     <h1 class="adda-headline">Moderation dashboard</h1>
     <p class="adda-subhead">
         @if (auth()->user()->isAdmin())

@@ -7,7 +7,7 @@
 
     <div class="adda-page-head">
         <div>
-            <p class="adda-kicker">{{ config('app.name', 'Adda') }} · Category</p>
+            <p class="adda-kicker">{{ config('app.name', 'OpenTalk') }} · Category</p>
             <h1 class="adda-headline">{{ $category->name }}</h1>
             @if ($category->description)
                 <p class="adda-subhead">{{ $category->description }}</p>

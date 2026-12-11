@@ -1,5 +1,5 @@
 <x-layouts.app title="Settings">
-    <p class="adda-kicker">{{ config('app.name', 'Adda') }}</p>
+    <p class="adda-kicker">{{ config('app.name', 'OpenTalk') }}</p>
     <h1 class="adda-headline">Settings</h1>
     <p class="adda-subhead">Manage your account, privacy, notifications, appearance, and content preferences.</p>
 

@@ -269,7 +269,7 @@
         <section class="adda-section">
             <h2 class="adda-section-title">Group rules</h2>
             @if ($group->rules->isEmpty())
-                <x-empty-state title="No rules listed" body="Standard Adda community guidelines apply." />
+                <x-empty-state title="No rules listed" body="Standard OpenTalk community guidelines apply." />
             @else
                 <ol style="padding-left: 1.25rem;">
                     @foreach ($group->rules as $rule)

@@ -1,6 +1,6 @@
 <x-layouts.app title="Complete your profile">
     <div class="adda-auth-shell" style="max-width: 680px;">
-        <p class="adda-kicker">{{ config('app.name', 'Adda') }} Onboarding</p>
+        <p class="adda-kicker">{{ config('app.name', 'OpenTalk') }} Onboarding</p>
         <h1 class="adda-headline">Set up your profile</h1>
         <p class="adda-subhead">Tell the community who you are and personalize your experience.</p>
 

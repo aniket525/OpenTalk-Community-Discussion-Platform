@@ -9,7 +9,7 @@ use Illuminate\Database\Seeder;
 class CategorySeeder extends Seeder
 {
     /**
-     * Seed the default Adda discussion categories.
+     * Seed the default OpenTalk discussion categories.
      */
     public function run(): void
     {
@@ -45,7 +45,7 @@ class CategorySeeder extends Seeder
             [
                 'name' => 'Feedback',
                 'slug' => 'feedback',
-                'description' => 'Feature proposals, bug reports, and platform improvements for Adda.',
+                'description' => 'Feature proposals, bug reports, and platform improvements for OpenTalk.',
                 'color' => '#2b82c9',
                 'sort_order' => 5,
             ],

@@ -129,7 +129,7 @@ try {
         '/hashtag/laravel',
         '/categories/engineering',
         '/threads/welcome-to-adda-community-guidelines',
-        '/search?q=Adda',
+        '/search?q=OpenTalk',
         '/u/ananya',
         '/login',
         '/register',

@@ -6,7 +6,7 @@
     </nav>
 
     <div class="adda-form-shell">
-        <p class="adda-kicker">{{ config('app.name', 'Adda') }}</p>
+        <p class="adda-kicker">{{ config('app.name', 'OpenTalk') }}</p>
         <h1 class="adda-headline">Start a thread</h1>
         <p class="adda-subhead">Open a discussion in an active category.</p>
 

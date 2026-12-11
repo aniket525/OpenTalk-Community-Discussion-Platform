@@ -44,7 +44,7 @@
                     {{ $thread->created_at->toDayDateTimeString() }}
                 </time>
                 <span>·</span>
-                <span>{{ max(0, (int) $thread->posts_count - 1) }} {{ \Illuminate\Support\Str::plural('reply', max(0, (int) $thread->posts_count - 1)) }}</span>
+                <span data-thread-replies-summary>{{ ($threadReplyTotal = (int) ($openingPost?->comments_count ?? max(0, (int) $thread->posts_count - 1))) }} {{ \Illuminate\Support\Str::plural('reply', $threadReplyTotal) }}</span>
             </div>
         </div>
 
@@ -133,12 +133,36 @@
                         @endif
                     </div>
 
+                    @php
+                        $openingCommentCount = app(\App\Services\SocialPostService::class)->countReachableCommentNodes($openingPost->comments);
+                    @endphp
                     <div class="adda-post-actions">
                         <livewire:post-vote
                             :post="$openingPost"
                             :initial-user-vote="$openingPost->votes->first()?->value"
                             :key="'vote-'.$openingPost->id"
                         />
+
+                        @if (auth()->check() && auth()->user()->can('comment', $openingPost))
+                            <button
+                                type="button"
+                                class="adda-btn adda-btn--ghost adda-btn--sm"
+                                data-post-reply-toggle="{{ $openingPost->id }}"
+                                data-reply-username="{{ $openingPost->author?->username ?? '' }}"
+                                aria-expanded="false"
+                                aria-controls="post-reply-panel-{{ $openingPost->id }}"
+                            >
+                                <span aria-hidden="true">&#8617;</span>
+                                <span>Reply</span>
+                                <span class="adda-reply-count" data-post-reply-count="{{ $openingPost->id }}">{{ $openingCommentCount }}</span>
+                            </button>
+                        @else
+                            <span class="adda-action-stat" aria-label="Post replies">
+                                <span aria-hidden="true">&#8617;</span>
+                                <span>Reply</span>
+                                <span class="adda-reply-count" data-post-reply-count="{{ $openingPost->id }}">{{ $openingCommentCount }}</span>
+                            </span>
+                        @endif
 
                         @auth
                             @can('report', $openingPost)
@@ -154,70 +178,7 @@
 
                 <x-post-media-gallery :post="$openingPost" />
 
-                <div class="adda-comments" aria-label="Comments on opening post">
-                    @foreach ($openingPost->comments as $comment)
-                        <div class="adda-comment" id="comment-{{ $comment->id }}">
-                            <div>{{ $comment->body }}</div>
-                            <div class="adda-comment-meta">
-                                <span>
-                                    {{ $comment->author?->name ?? 'Unknown' }} ({{ '@'.($comment->author?->username ?? 'user') }})
-                                    ·
-                                    <time datetime="{{ $comment->created_at->toIso8601String() }}">{{ $comment->created_at->diffForHumans() }}</time>
-                                    @if ($comment->edited_at)
-                                        · edited
-                                    @endif
-                                </span>
-
-                                @auth
-                                    <div class="adda-post-actions">
-                                        @can('update', $comment)
-                                            <a href="{{ route('comments.edit', $comment) }}" class="adda-link">Edit</a>
-                                        @endcan
-                                        @can('moderate', $comment)
-                                            <form method="POST" action="{{ $comment->is_hidden ? route('moderation.comments.restore', $comment) : route('moderation.comments.hide', $comment) }}">
-                                                @csrf
-                                                <button type="submit" class="adda-btn adda-btn--ghost adda-btn--sm">
-                                                    {{ $comment->is_hidden ? 'Restore' : 'Hide' }}
-                                                </button>
-                                            </form>
-                                        @endcan
-                                        @can('report', $comment)
-                                            <a href="{{ route('reports.create', ['type' => 'comment', 'id' => $comment->id]) }}" class="adda-link">
-                                                Report
-                                            </a>
-                                        @endcan
-                                        @can('delete', $comment)
-                                            <form method="POST" action="{{ route('comments.destroy', $comment) }}">
-                                                @csrf
-                                                @method('DELETE')
-                                                <button type="submit" class="adda-btn adda-btn--ghost adda-btn--sm">Delete</button>
-                                            </form>
-                                        @endcan
-                                    </div>
-                                @endauth
-                            </div>
-                        </div>
-                    @endforeach
-
-                    @auth
-                        @can('comment', $openingPost)
-                            <form method="POST" action="{{ route('comments.store', $openingPost) }}" class="adda-inline-form">
-                                @csrf
-                                <label class="skip-link" for="comment-body-{{ $openingPost->id }}">Add a comment</label>
-                                <input
-                                    id="comment-body-{{ $openingPost->id }}"
-                                    name="body"
-                                    type="text"
-                                    class="adda-input"
-                                    placeholder="Add a brief comment..."
-                                    required
-                                    maxlength="2000"
-                                >
-                                <button type="submit" class="adda-btn adda-btn--sm" data-loading-text="Posting...">Comment</button>
-                            </form>
-                        @endcan
-                    @endauth
-                </div>
+                <x-comment-section :post="$openingPost" label="Comments on opening post" />
             </article>
         </section>
     @endif
@@ -268,12 +229,36 @@
                                 @endif
                             </div>
 
+                            @php
+                                $postCommentCount = app(\App\Services\SocialPostService::class)->countReachableCommentNodes($post->comments);
+                            @endphp
                             <div class="adda-post-actions">
                                 <livewire:post-vote
                                     :post="$post"
                                     :initial-user-vote="$post->votes->first()?->value"
                                     :key="'vote-'.$post->id"
                                 />
+
+                                @if (auth()->check() && auth()->user()->can('comment', $post))
+                                    <button
+                                        type="button"
+                                        class="adda-btn adda-btn--ghost adda-btn--sm"
+                                        data-post-reply-toggle="{{ $post->id }}"
+                                        data-reply-username="{{ $post->author?->username ?? '' }}"
+                                        aria-expanded="false"
+                                        aria-controls="post-reply-panel-{{ $post->id }}"
+                                    >
+                                        <span aria-hidden="true">&#8617;</span>
+                                        <span>Reply</span>
+                                        <span class="adda-reply-count" data-post-reply-count="{{ $post->id }}">{{ $postCommentCount }}</span>
+                                    </button>
+                                @else
+                                    <span class="adda-action-stat" aria-label="Post replies">
+                                        <span aria-hidden="true">&#8617;</span>
+                                        <span>Reply</span>
+                                        <span class="adda-reply-count" data-post-reply-count="{{ $post->id }}">{{ $postCommentCount }}</span>
+                                    </span>
+                                @endif
 
                                 @auth
                                     @can('update', $post)
@@ -309,70 +294,7 @@
 
                         <x-post-media-gallery :post="$post" />
 
-                        <div class="adda-comments" aria-label="Comments on reply">
-                            @foreach ($post->comments as $comment)
-                                <div class="adda-comment" id="comment-{{ $comment->id }}">
-                                    <div>{{ $comment->body }}</div>
-                                    <div class="adda-comment-meta">
-                                        <span>
-                                            {{ $comment->author?->name ?? 'Unknown' }} ({{ '@'.($comment->author?->username ?? 'user') }})
-                                            ·
-                                            <time datetime="{{ $comment->created_at->toIso8601String() }}">{{ $comment->created_at->diffForHumans() }}</time>
-                                            @if ($comment->edited_at)
-                                                · edited
-                                            @endif
-                                        </span>
-
-                                        @auth
-                                            <div class="adda-post-actions">
-                                                @can('update', $comment)
-                                                    <a href="{{ route('comments.edit', $comment) }}" class="adda-link">Edit</a>
-                                                @endcan
-                                                @can('moderate', $comment)
-                                                    <form method="POST" action="{{ $comment->is_hidden ? route('moderation.comments.restore', $comment) : route('moderation.comments.hide', $comment) }}">
-                                                        @csrf
-                                                        <button type="submit" class="adda-btn adda-btn--ghost adda-btn--sm">
-                                                            {{ $comment->is_hidden ? 'Restore' : 'Hide' }}
-                                                        </button>
-                                                    </form>
-                                                @endcan
-                                                @can('report', $comment)
-                                                    <a href="{{ route('reports.create', ['type' => 'comment', 'id' => $comment->id]) }}" class="adda-link">
-                                                        Report
-                                                    </a>
-                                                @endcan
-                                                @can('delete', $comment)
-                                                    <form method="POST" action="{{ route('comments.destroy', $comment) }}">
-                                                        @csrf
-                                                        @method('DELETE')
-                                                        <button type="submit" class="adda-btn adda-btn--ghost adda-btn--sm">Delete</button>
-                                                    </form>
-                                                @endcan
-                                            </div>
-                                        @endauth
-                                    </div>
-                                </div>
-                            @endforeach
-
-                            @auth
-                                @can('comment', $post)
-                                    <form method="POST" action="{{ route('comments.store', $post) }}" class="adda-inline-form">
-                                        @csrf
-                                        <label class="skip-link" for="comment-body-{{ $post->id }}">Add a comment</label>
-                                        <input
-                                            id="comment-body-{{ $post->id }}"
-                                            name="body"
-                                            type="text"
-                                            class="adda-input"
-                                            placeholder="Add a brief comment..."
-                                            required
-                                            maxlength="2000"
-                                        >
-                                        <button type="submit" class="adda-btn adda-btn--sm" data-loading-text="Posting...">Comment</button>
-                                    </form>
-                                @endcan
-                            @endauth
-                        </div>
+                        <x-comment-section :post="$post" label="Comments on reply" />
                     </article>
                 @endforeach
             </div>

@@ -123,7 +123,7 @@ class AppServiceProvider extends ServiceProvider
                 : collect();
 
             $popularDiscussions = Thread::query()
-                ->with(['category', 'author'])
+                ->with(['category', 'author', 'openingPost'])
                 ->where('is_hidden', false)
                 ->whereHas('category', fn ($q) => $q->where('is_active', true))
                 ->whereHas('author', fn ($q) => $q->where('is_active', true))

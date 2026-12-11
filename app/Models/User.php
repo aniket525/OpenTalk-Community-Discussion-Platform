@@ -160,6 +160,11 @@ class User extends Authenticatable
         return $this->hasMany(Vote::class);
     }
 
+    public function commentVotes(): HasMany
+    {
+        return $this->hasMany(CommentVote::class);
+    }
+
     public function reportsFiled(): HasMany
     {
         return $this->hasMany(Report::class, 'reporter_id');

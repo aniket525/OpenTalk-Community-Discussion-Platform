@@ -25,7 +25,7 @@ test('member can customize extended profile, avatar, cover, skills, interests, a
             'username' => 'zoya_dev',
             'bio' => 'Principal architect and researcher.',
             'location' => 'Dhaka, BD',
-            'website' => 'https://adda.example.com',
+            'website' => 'https://opentalk.example.com',
             'education' => 'MSc Computer Science',
             'profession' => 'Software Architect',
             'role' => 'admin',

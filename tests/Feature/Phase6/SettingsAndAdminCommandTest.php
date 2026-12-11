@@ -57,7 +57,7 @@ test('closing registration in admin settings disables register routes and hides 
 });
 
 test('threads_per_page and site_name settings apply dynamically with safe clamping', function () {
-    Setting::create(['key' => 'site_name', 'value' => 'Adda Community']);
+    Setting::create(['key' => 'site_name', 'value' => 'OpenTalk Community']);
     Setting::create(['key' => 'threads_per_page', 'value' => '5']);
 
     $category = Category::factory()->create(['slug' => 'general']);
@@ -65,7 +65,7 @@ test('threads_per_page and site_name settings apply dynamically with safe clampi
 
     $this->get('/')
         ->assertOk()
-        ->assertSee('<title>Discussions — Adda Community</title>', false)
+        ->assertSee('<title>Discussions — OpenTalk Community</title>', false)
         ->assertSee('Next');
 
     $this->get(route('categories.show', $category))

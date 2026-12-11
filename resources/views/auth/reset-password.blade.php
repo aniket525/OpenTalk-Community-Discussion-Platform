@@ -1,8 +1,8 @@
 <x-layouts.app title="Choose new password">
     <div class="adda-auth-shell">
-        <p class="adda-kicker">{{ config('app.name', 'Adda') }}</p>
+        <p class="adda-kicker">{{ config('app.name', 'OpenTalk') }}</p>
         <h1 class="adda-headline">New password</h1>
-        <p class="adda-subhead">Choose a new password for your Adda account.</p>
+        <p class="adda-subhead">Choose a new password for your OpenTalk account.</p>
 
         @if ($errors->any())
             <x-alert type="error">{{ $errors->first() }}</x-alert>

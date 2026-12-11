@@ -1,6 +1,6 @@
 <x-layouts.app title="Confirm password">
     <div class="adda-auth-shell">
-        <p class="adda-kicker">{{ config('app.name', 'Adda') }}</p>
+        <p class="adda-kicker">{{ config('app.name', 'OpenTalk') }}</p>
         <h1 class="adda-headline">Confirm password</h1>
         <p class="adda-subhead">Please confirm your password before continuing.</p>
 

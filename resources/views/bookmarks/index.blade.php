@@ -1,7 +1,7 @@
 <x-layouts.app title="Bookmarks">
     <div class="adda-page-head">
         <div>
-            <p class="adda-kicker">{{ config('app.name', 'Adda') }}</p>
+            <p class="adda-kicker">{{ config('app.name', 'OpenTalk') }}</p>
             <h1 class="adda-headline">Bookmarks</h1>
             <p class="adda-subhead">Your private collection of saved posts.</p>
         </div>

@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\GroupVisibility;
+use App\Models\Comment;
 use App\Models\Community;
 use App\Models\Group;
 use App\Models\Hashtag;
@@ -11,6 +12,7 @@ use App\Models\User;
 use App\Notifications\SocialInteractionNotification;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -256,12 +258,109 @@ class SocialPostService
 
     public function syncCommentsCount(Post $post): int
     {
-        $count = Post::query()
+        if ($post->thread_id !== null && $post->is_opening) {
+            $visibleThreadPosts = Post::query()
+                ->select(['id', 'is_opening'])
+                ->where('thread_id', $post->thread_id)
+                ->where('is_hidden', false)
+                ->whereHas('author', fn ($q) => $q->where('is_active', true))
+                ->get();
+
+            $secondaryPostsCount = $visibleThreadPosts->where('is_opening', false)->count();
+            $visiblePostIds = $visibleThreadPosts->pluck('id')->all();
+
+            $commentsByPost = empty($visiblePostIds)
+                ? collect()
+                : Comment::query()
+                    ->select(['id', 'post_id', 'parent_id'])
+                    ->whereIn('post_id', $visiblePostIds)
+                    ->where('is_hidden', false)
+                    ->whereHas('author', fn ($q) => $q->where('is_active', true))
+                    ->get()
+                    ->groupBy('post_id');
+
+            $commentsCount = 0;
+            foreach ($visiblePostIds as $postId) {
+                $commentsCount += $this->countReachableCommentNodes($commentsByPost->get($postId, collect()));
+            }
+
+            $count = $secondaryPostsCount + $commentsCount;
+            $post->forceFill(['comments_count' => $count])->save();
+
+            return $count;
+        }
+
+        if ($post->thread_id !== null) {
+            $count = $this->countReachableVisibleCommentsForPost($post->id);
+            $post->forceFill(['comments_count' => $count])->save();
+
+            $openingPost = Post::query()
+                ->where('thread_id', $post->thread_id)
+                ->where('is_opening', true)
+                ->where('is_hidden', false)
+                ->first();
+
+            if ($openingPost && $openingPost->id !== $post->id) {
+                $this->syncCommentsCount($openingPost);
+            }
+
+            return $count;
+        }
+
+        $childPostsCount = Post::query()
             ->where('parent_id', $post->id)
             ->where('is_hidden', false)
+            ->whereHas('author', fn ($q) => $q->where('is_active', true))
             ->count();
 
+        $commentsCount = $this->countReachableVisibleCommentsForPost($post->id);
+        $count = $childPostsCount + $commentsCount;
+
         $post->forceFill(['comments_count' => $count])->save();
+
+        return $count;
+    }
+
+    public function countReachableVisibleCommentsForPost(int $postId): int
+    {
+        $rows = Comment::query()
+            ->select(['id', 'parent_id'])
+            ->where('post_id', $postId)
+            ->where('is_hidden', false)
+            ->whereHas('author', fn ($q) => $q->where('is_active', true))
+            ->get();
+
+        return $this->countReachableCommentNodes($rows);
+    }
+
+    /**
+     * Count comments & nested replies reachable from root comments so hidden or deleted parents never leave ghost counts.
+     *
+     * @param  Collection<int, Comment>  $comments
+     */
+    public function countReachableCommentNodes(Collection $comments): int
+    {
+        if ($comments->isEmpty()) {
+            return 0;
+        }
+
+        $grouped = $comments->groupBy(fn ($comment) => (int) ($comment->parent_id ?? 0));
+        $queue = $grouped->get(0, collect())->pluck('id')->all();
+        $visited = [];
+        $count = 0;
+
+        while (! empty($queue)) {
+            $id = array_shift($queue);
+            if (isset($visited[$id])) {
+                continue;
+            }
+            $visited[$id] = true;
+            $count++;
+
+            foreach ($grouped->get($id, collect()) as $child) {
+                $queue[] = $child->id;
+            }
+        }
 
         return $count;
     }

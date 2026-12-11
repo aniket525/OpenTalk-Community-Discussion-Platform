@@ -6,7 +6,7 @@
     </nav>
 
     <div class="adda-auth-shell" style="max-width: 720px;">
-        <p class="adda-kicker">{{ config('app.name', 'Adda') }}</p>
+        <p class="adda-kicker">{{ config('app.name', 'OpenTalk') }}</p>
         <h1 class="adda-headline">Edit profile</h1>
         <p class="adda-subhead">Customize your identity, avatar, cover banner, skills, and privacy.</p>
 

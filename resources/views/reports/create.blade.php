@@ -10,7 +10,7 @@
     </nav>
 
     <div class="adda-form-shell">
-        <p class="adda-kicker">{{ config('app.name', 'Adda') }} · Safety</p>
+        <p class="adda-kicker">{{ config('app.name', 'OpenTalk') }} · Safety</p>
         <h1 class="adda-headline">Report {{ $type }}</h1>
         <p class="adda-subhead">
             Flag <strong>{{ $thread?->category?->name ?? $label }}</strong> for moderator review.

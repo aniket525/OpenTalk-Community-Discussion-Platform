@@ -168,7 +168,7 @@ test('verified user can complete onboarding and manage active sessions and accou
 
     $this->actingAs($user)
         ->post(route('onboarding.profile.store'), [
-            'bio' => 'Building software in Adda.',
+            'bio' => 'Building software in OpenTalk.',
             'location' => 'Dhaka',
             'profession' => 'Software Engineer',
             'role_keys' => [ProfileRoleKey::SoftwareEngineer->value, ProfileRoleKey::Designer->value],
@@ -179,7 +179,7 @@ test('verified user can complete onboarding and manage active sessions and accou
 
     $user->refresh();
     expect($user->onboarding_completed_at)->not->toBeNull()
-        ->and($user->bio)->toBe('Building software in Adda.')
+        ->and($user->bio)->toBe('Building software in OpenTalk.')
         ->and($user->profile->location)->toBe('Dhaka')
         ->and($user->profileRoles)->toHaveCount(2)
         ->and($user->interests)->toHaveCount(3)

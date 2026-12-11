@@ -51,6 +51,6 @@ class OnboardingController extends Controller
             'theme' => $validated['theme'] ?? 'dark',
         ]);
 
-        return redirect()->route('home')->with('success', 'Profile setup completed. Welcome to Adda.');
+        return redirect()->route('home')->with('success', 'Profile setup completed. Welcome to OpenTalk.');
     }
 }

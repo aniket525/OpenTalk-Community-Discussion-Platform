@@ -1,8 +1,8 @@
-# Adda – Social Networking Platform Transformation Plan
+# OpenTalk – Online Forum Platform Transformation Plan
 
 ## Phase 1 Inspection Summary
 
-- **Existing Location:** `C:\Users\Nitro V\.gemini\antigravity\scratch\Adda`
+- **Existing Location:** `C:\Users\Nitro V\.gemini\antigravity\scratch\OpenTalk`
 - **Framework:** Laravel 12.76.0 on PHP 8.2.12 (`laravel/fortify ^1.45`, `livewire/livewire ^4.4`, `pestphp/pest ^3.8`, Vite 6)
 - **Existing Baseline Tests:** 81 passed (568 assertions) on SQLite `:memory:`
 - **Existing Core Tables Preserved:** `users`, `categories`, `category_moderator`, `threads`, `posts`, `comments`, `votes`, `reports`, `moderation_logs`, `notifications`, `settings`, `sessions`, `password_reset_tokens`, `cache`, `jobs`
@@ -18,7 +18,7 @@
 1. **Phase 1 (Complete):** Codebase inspection, Git baseline backup, storage link, and transformation plan.
 2. **Phase 2:** Additive migrations for profiles, social interactions, hashtags, communities, groups, messaging, preferences, and security; Fortify auth upgrades (username-or-email login, onboarding, session management, deactivation/deletion).
 3. **Phase 3:** User profile customization, verified image uploads (`JPG`/`JPEG`/`PNG`/`WebP`), professional identity labels (`profile_roles`), interests, privacy settings, and tabbed public profile.
-4. **Phase 4:** X-inspired 3-column layout, ADDA SVG branding, responsive tablet/mobile navigation, Light/Dark/System appearance themes.
+4. **Phase 4:** X-inspired 3-column layout, OpenTalk SVG branding, responsive tablet/mobile navigation, Light/Dark/System appearance themes.
 5. **Phase 5:** Social timeline (`For You`, `Following`, `Latest`), post composer with media & `@mention` support, and full interactions (like, comment, reply, repost, quote, bookmark, share/copy link, report).
 6. **Phase 6:** Dynamic hashtag detection/normalization, `/hashtag/{tag}` pages, follow/unfollow hashtags, and time-decayed trending algorithm.
 7. **Phase 7:** Explore hub, permission-aware global search (`Users`, `Posts`, `Hashtags`, `Communities`, `Groups`), and User Following with private-account follow requests.

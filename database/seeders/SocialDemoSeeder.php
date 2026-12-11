@@ -46,7 +46,7 @@ class SocialDemoSeeder extends Seeder
         $design = Community::where('slug', 'design')->first();
 
         $p1 = $socialPosts->createPost($ananya, [
-            'body' => 'Welcome to the refreshed ADDA feed! Explore #Laravel #Architecture and join structured #Communities.',
+            'body' => 'Welcome to the refreshed OpenTalk feed! Explore #Laravel #Architecture and join structured #Communities.',
             'community_id' => $engineering?->id,
             'visibility' => 'public',
         ]);
@@ -71,7 +71,7 @@ class SocialDemoSeeder extends Seeder
 
         if (! Group::query()->exists()) {
             $group = app(GroupService::class)->createGroup($ananya, [
-                'name' => 'Adda Systems Builders',
+                'name' => 'OpenTalk Systems Builders',
                 'slug' => 'adda-systems-builders',
                 'description' => 'Peer code reviews, database indexing notes, and open-source sprints.',
                 'community_id' => $engineering?->id,

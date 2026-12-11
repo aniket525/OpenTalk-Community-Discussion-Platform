@@ -1,7 +1,7 @@
 <x-layouts.app title="Notifications">
     <div class="adda-page-head">
         <div>
-            <p class="adda-kicker">{{ config('app.name', 'Adda') }}</p>
+            <p class="adda-kicker">{{ config('app.name', 'OpenTalk') }}</p>
             <h1 class="adda-headline">Notifications</h1>
             <p class="adda-subhead">
                 {{ $unreadCount }} unread {{ \Illuminate\Support\Str::plural('notification', $unreadCount) }}.

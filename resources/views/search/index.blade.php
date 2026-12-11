@@ -1,9 +1,9 @@
 <x-layouts.app :title="$query !== '' ? 'Search: '.$query : 'Search'">
-    <p class="adda-kicker">{{ config('app.name', 'Adda') }}</p>
-    <h1 class="adda-headline">Search Adda</h1>
+    <p class="adda-kicker">{{ config('app.name', 'OpenTalk') }}</p>
+    <h1 class="adda-headline">Search OpenTalk</h1>
     <p class="adda-subhead">Search across discussions, posts, people, hashtags, communities, and groups.</p>
 
-    <form method="GET" action="{{ route('search.index') }}" class="adda-search-form" role="search" aria-label="Search Adda">
+    <form method="GET" action="{{ route('search.index') }}" class="adda-search-form" role="search" aria-label="Search OpenTalk">
         <input type="hidden" name="type" value="{{ $type }}">
         <div class="adda-search-controls">
             <div class="adda-field" style="flex: 2 1 260px;">
@@ -163,7 +163,7 @@
                 <ul class="thread-row-list">
                     @foreach ($results as $thread)
                         @php
-                            $replyCount = max(0, (int) $thread->posts_count - 1);
+                            $replyCount = (int) ($thread->openingPost?->comments_count ?? max(0, (int) $thread->posts_count - 1));
                             $voteTotal = (int) ($thread->votes_total ?? $thread->openingPost?->score ?? 0);
                         @endphp
                         <li class="thread-row">

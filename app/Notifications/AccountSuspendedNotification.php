@@ -33,7 +33,7 @@ class AccountSuspendedNotification extends Notification
         if (! $this->suspended) {
             return [
                 'kind' => 'account_unsuspended',
-                'message' => 'Your Adda account suspension has been lifted.',
+                'message' => 'Your OpenTalk account suspension has been lifted.',
             ];
         }
 
@@ -48,7 +48,7 @@ class AccountSuspendedNotification extends Notification
             'permanent' => $this->permanent,
             'suspended_until' => $this->until?->toIso8601String(),
             'reason' => $this->reason,
-            'message' => "Your Adda account has been suspended {$durationText}.{$reasonText}",
+            'message' => "Your OpenTalk account has been suspended {$durationText}.{$reasonText}",
         ];
     }
 }

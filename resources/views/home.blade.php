@@ -2,7 +2,7 @@
     <div class="adda-feed-header">
         <div class="adda-page-head" style="margin-bottom: 0.75rem;">
             <div>
-                <p class="adda-kicker">{{ config('app.name', 'Adda') }}</p>
+                <p class="adda-kicker">{{ config('app.name', 'OpenTalk') }}</p>
                 <h1 class="adda-headline" style="font-size: clamp(1.5rem, 3vw, 2rem); margin-bottom: 0.25rem;">Home</h1>
             </div>
 
@@ -26,7 +26,7 @@
     @auth
         @if (auth()->user()->onboarding_completed_at === null)
             <x-alert type="info">
-                New to Adda? <a href="{{ route('onboarding.profile') }}" class="adda-link">Complete your profile setup</a> to personalize your feed.
+                New to OpenTalk? <a href="{{ route('onboarding.profile') }}" class="adda-link">Complete your profile setup</a> to personalize your feed.
             </x-alert>
         @endif
 

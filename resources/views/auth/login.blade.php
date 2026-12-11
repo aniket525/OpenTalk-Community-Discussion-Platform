@@ -1,8 +1,8 @@
 <x-layouts.app title="Log in">
     <div class="adda-auth-shell">
-        <p class="adda-kicker">{{ config('app.name', 'Adda') }}</p>
+        <p class="adda-kicker">{{ config('app.name', 'OpenTalk') }}</p>
         <h1 class="adda-headline">Log in</h1>
-        <p class="adda-subhead">Sign in to your Adda account to join discussions.</p>
+        <p class="adda-subhead">Sign in to your OpenTalk account to join discussions.</p>
 
         @if ($errors->any())
             <x-alert type="error">{{ $errors->first() }}</x-alert>

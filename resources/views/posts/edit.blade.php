@@ -8,7 +8,7 @@
     </nav>
 
     <div class="adda-form-shell">
-        <p class="adda-kicker">{{ config('app.name', 'Adda') }}</p>
+        <p class="adda-kicker">{{ config('app.name', 'OpenTalk') }}</p>
         <h1 class="adda-headline">Edit reply</h1>
 
         @if ($errors->any())
