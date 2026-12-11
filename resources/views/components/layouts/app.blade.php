@@ -101,6 +101,8 @@
                 </div>
 
                 <nav class="adda-side-nav">
+                    <p class="adda-kicker adda-nav-label">Discover</p>
+
                     <a href="{{ route('home') }}" class="adda-side-link {{ request()->routeIs('home') ? 'is-active' : '' }}" @if(request()->routeIs('home')) aria-current="page" @endif>
                         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" stroke-linejoin="round"/></svg>
                         <span class="adda-nav-label">Home</span>
@@ -127,6 +129,13 @@
                     </a>
 
                     @auth
+                        <a href="{{ $bookmarksUrl }}" class="adda-side-link {{ request()->routeIs('bookmarks.*') ? 'is-active' : '' }}">
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z" stroke-linejoin="round"/></svg>
+                            <span class="adda-nav-label">Bookmarks</span>
+                        </a>
+
+                        <p class="adda-kicker adda-nav-label">Your Activity</p>
+
                         <a href="{{ route('notifications.index') }}" class="adda-side-link {{ request()->routeIs('notifications.*') ? 'is-active' : '' }}" @if(request()->routeIs('notifications.*')) aria-current="page" @endif>
                             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 8-3 8h18s-3-1-3-8"/><path d="M13.73 21a2 2 0 0 1-3.46 0" stroke-linecap="round"/></svg>
                             <span class="adda-nav-label">Notifications</span>
@@ -141,11 +150,6 @@
                             @if ($unreadMessagesCount > 0)
                                 <span class="adda-pill-count">{{ $unreadMessagesCount }}</span>
                             @endif
-                        </a>
-
-                        <a href="{{ $bookmarksUrl }}" class="adda-side-link {{ request()->routeIs('bookmarks.*') ? 'is-active' : '' }}">
-                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z" stroke-linejoin="round"/></svg>
-                            <span class="adda-nav-label">Bookmarks</span>
                         </a>
 
                         <a href="{{ route('profiles.show', auth()->user()) }}" class="adda-side-link {{ request()->routeIs('profiles.*') ? 'is-active' : '' }}" @if(request()->routeIs('profiles.*')) aria-current="page" @endif>
@@ -180,7 +184,7 @@
                         @endif
 
                         <a href="{{ $composerUrl }}" class="adda-btn adda-btn--primary adda-post-cta">
-                            <span class="adda-nav-label">Post</span>
+                            <span class="adda-nav-label">Create Post</span>
                         </a>
                     @endauth
                 </nav>
@@ -375,8 +379,11 @@
                         </button>
                     </div>
 
-                    <section class="adda-rail-box" aria-labelledby="rail-trending-heading">
-                        <h2 id="rail-trending-heading" class="adda-rail-title">Trending hashtags</h2>
+                    <section class="adda-rail-box" aria-label="Trending hashtags" aria-labelledby="rail-trending-heading">
+                        <div class="adda-feed-post-header">
+                            <h2 id="rail-trending-heading" class="adda-rail-title">Trending Topics</h2>
+                            <a href="{{ $exploreUrl }}" class="adda-link">See all →</a>
+                        </div>
                         @if ($trendingHashtags->isEmpty())
                             <p class="adda-hint" style="margin: 0;">Trending topics appear as conversations grow.</p>
                         @else
@@ -386,6 +393,35 @@
                                         <a href="{{ Route::has('hashtags.show') ? route('hashtags.show', $tag->slug) : route('search.index', ['q' => $tag->name]) }}" class="adda-rail-item">
                                             <strong>#{{ $tag->name }}</strong>
                                             <span>{{ $tag->posts_count }} {{ \Illuminate\Support\Str::plural('post', $tag->posts_count) }}</span>
+                                        </a>
+                                    </li>
+                                @endforeach
+                            </ul>
+                        @endif
+                    </section>
+
+                    <section class="adda-rail-box" aria-labelledby="rail-communities-heading">
+                        <div class="adda-feed-post-header">
+                            <h2 id="rail-communities-heading" class="adda-rail-title">Popular Communities</h2>
+                            <a href="{{ $communitiesUrl }}" class="adda-link">See all →</a>
+                        </div>
+                        @if ($recommendedCommunities->isEmpty() && $recommendedGroups->isEmpty())
+                            <p class="adda-hint" style="margin: 0;">Explore active communities and user groups.</p>
+                        @else
+                            <ul class="adda-rail-list">
+                                @foreach ($recommendedCommunities as $community)
+                                    <li>
+                                        <a href="{{ Route::has('communities.show') ? route('communities.show', $community) : route('categories.show', $community->slug) }}" class="adda-rail-item">
+                                            <strong>{{ $community->name }}</strong>
+                                            <span>{{ $community->members_count }} {{ \Illuminate\Support\Str::plural('member', $community->members_count) }}</span>
+                                        </a>
+                                    </li>
+                                @endforeach
+                                @foreach ($recommendedGroups as $group)
+                                    <li>
+                                        <a href="{{ Route::has('groups.show') ? route('groups.show', $group) : route('home') }}" class="adda-rail-item">
+                                            <strong>{{ $group->name }}</strong>
+                                            <span>Group · {{ $group->members_count }} {{ \Illuminate\Support\Str::plural('member', $group->members_count) }}</span>
                                         </a>
                                     </li>
                                 @endforeach
@@ -413,32 +449,6 @@
                                                 <strong>{{ $suggestedUser->name }}</strong>
                                                 <span>{{ '@'.$suggestedUser->username }}</span>
                                             </span>
-                                        </a>
-                                    </li>
-                                @endforeach
-                            </ul>
-                        @endif
-                    </section>
-
-                    <section class="adda-rail-box" aria-labelledby="rail-communities-heading">
-                        <h2 id="rail-communities-heading" class="adda-rail-title">Communities & Groups</h2>
-                        @if ($recommendedCommunities->isEmpty() && $recommendedGroups->isEmpty())
-                            <p class="adda-hint" style="margin: 0;">Explore active communities and user groups.</p>
-                        @else
-                            <ul class="adda-rail-list">
-                                @foreach ($recommendedCommunities as $community)
-                                    <li>
-                                        <a href="{{ Route::has('communities.show') ? route('communities.show', $community) : route('categories.show', $community->slug) }}" class="adda-rail-item">
-                                            <strong>{{ $community->name }}</strong>
-                                            <span>Community</span>
-                                        </a>
-                                    </li>
-                                @endforeach
-                                @foreach ($recommendedGroups as $group)
-                                    <li>
-                                        <a href="{{ Route::has('groups.show') ? route('groups.show', $group) : route('home') }}" class="adda-rail-item">
-                                            <strong>{{ $group->name }}</strong>
-                                            <span>Group · {{ $group->members_count }} members</span>
                                         </a>
                                     </li>
                                 @endforeach

@@ -22,3 +22,10 @@ yarn-error.log
 /.nova
 /.vscode
 /.zed
+
+# Local development files
+/.gravitas/
+/vendor/
+/node_modules/
+.env
+.env.backup

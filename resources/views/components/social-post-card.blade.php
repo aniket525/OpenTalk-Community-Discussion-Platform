@@ -39,13 +39,6 @@
                         {{ $post->created_at->diffForHumans(short: true) }}
                     </time>
                 </a>
-                @if ($post->community)
-                    <span class="adda-chip">{{ $post->community->name }}</span>
-                @elseif ($post->group)
-                    <span class="adda-chip">{{ $post->group->name }}</span>
-                @elseif ($post->thread?->category)
-                    <span class="adda-chip">{{ $post->thread->category->name }}</span>
-                @endif
             </div>
 
             @auth
@@ -71,6 +64,18 @@
                 </details>
             @endauth
         </header>
+
+        @if ($post->community || $post->group || $post->thread?->category)
+            <div>
+                @if ($post->community)
+                    <span class="adda-chip">{{ $post->community->name }}</span>
+                @elseif ($post->group)
+                    <span class="adda-chip">{{ $post->group->name }}</span>
+                @elseif ($post->thread?->category)
+                    <span class="adda-chip">{{ $post->thread->category->name }}</span>
+                @endif
+            </div>
+        @endif
 
         @if ($post->thread && $post->is_opening)
             <div class="adda-feed-thread-title">
@@ -149,6 +154,10 @@
             <button type="button" class="adda-action-btn" data-copy-link="{{ $postUrl }}">
                 Copy link
             </button>
+
+            <a href="{{ $postUrl }}" class="adda-action-btn">
+                View Discussion →
+            </a>
         </footer>
     </div>
 </article>
